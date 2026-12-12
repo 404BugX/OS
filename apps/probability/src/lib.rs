@@ -22,7 +22,7 @@ librecalc_abi::app!(
 );
 
 const COLOR: u16 = AMBER_600;
-const GRAPH: (i16, i16) = (300, 124);
+const GRAPH: (i16, i16) = (300, 84);
 const DIGITS: usize = 10;
 const BARS: f64 = 120.0;
 
@@ -99,7 +99,7 @@ fn view(d: &Distribution) -> Window {
     let top = heights.last().copied().unwrap_or(1.0);
     let usual = heights.get(heights.len() * 9 / 10).copied().unwrap_or(top);
     let top = if top > 0.0 { top.min(4.0 * usual) } else { 1.0 };
-    (window.y_min, window.y_max) = (-0.22 * top, 1.15 * top);
+    (window.y_min, window.y_max) = (-0.32 * top, 1.12 * top);
     window
 }
 
@@ -363,11 +363,48 @@ fn main() -> u32 {
             }
             Screen::Calculation => {
                 let Some(d) = current else { return };
-                let kind = Kind::ALL[inputs.kind];
                 let parameters = summary(law, &inputs.parameters[inputs.law]);
                 ui.status_bar(&format!("{} ({parameters})", names[inputs.law]));
                 let mut changed = false;
+                let mut on_type = false;
                 ui.column().grow(1).padding(10, 4).gap(4).show(|ui| {
+                    let kinds = s.list("probability.kinds");
+                    let row = ui
+                        .row()
+                        .focusable()
+                        .background(theme.surface)
+                        .radius(10)
+                        .padding(10, 4)
+                        .gap(6)
+                        .align(Align::Center)
+                        .show(|ui| {
+                            ui.icon(Icon::ChartBellCurve).size(16).color(COLOR);
+                            ui.text(s.t("probability.type"))
+                                .font(Font::Small)
+                                .color(theme.secondary);
+                            ui.spacer();
+                            ui.text(&format!("<  {}  >", kinds[inputs.kind]))
+                                .font(Font::SmallStrong);
+                        });
+                    on_type = row.focused;
+                    if row.clicked {
+                        menu = true;
+                    } else if row.focused {
+                        let count = kinds.len();
+                        let step = if ui.take(Key::Right) {
+                            1
+                        } else if ui.take(Key::Left) {
+                            count - 1
+                        } else {
+                            0
+                        };
+                        if step != 0 {
+                            inputs.kind = (inputs.kind + step) % count;
+                            changed = true;
+                        }
+                    }
+                    let kind = Kind::ALL[inputs.kind];
+
                     let mut plot = Plot::blank(GRAPH.0, GRAPH.1, window, &theme);
                     let region = outcome.as_ref().map_or((1.0, 0.0), |outcome| outcome.1);
                     draw(&mut plot, &d, region, theme.secondary);
@@ -375,13 +412,6 @@ fn main() -> u32 {
                     ui.shapes(GRAPH.0, GRAPH.1, plot.finish());
 
                     ui.row().gap(4).align(Align::Center).show(|ui| {
-                        ui.row()
-                            .focusable()
-                            .background(theme.surface)
-                            .radius(10)
-                            .padding(6, 6)
-                            .show(|ui| _ = ui.icon(Icon::ChartBellCurve).color(COLOR))
-                            .on_click(|| menu = true);
                         match kind {
                             Kind::AtMost | Kind::AtLeast => {
                                 ui.text(if kind == Kind::AtMost {
@@ -447,6 +477,18 @@ fn main() -> u32 {
                         }
                     }
                 });
+                let hints: &[(&str, &str)] = if on_type {
+                    &[
+                        ("< >", s.t("probability.change")),
+                        ("Back", s.t("probability.back")),
+                    ]
+                } else {
+                    &[
+                        ("^", s.t("probability.type")),
+                        ("Back", s.t("probability.back")),
+                    ]
+                };
+                ui.hints(hints);
                 if menu {
                     ui.menu(s.t("probability.calculate"), s.list("probability.kinds"))
                         .on_change(|picked| {

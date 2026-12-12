@@ -59,8 +59,7 @@ fn main() -> u32 {
     let functions = Functions::new(saved.functions, angle);
     let mut app = App {
         tab: FUNCTIONS,
-        // It opens on the tab bar, as Back from any tab returns there.
-        inside: false,
+        inside: true,
         functions,
         graph: Graph::new(saved.window),
         table: Table::new(saved.start, saved.step),
@@ -281,15 +280,15 @@ fn row_menu(ui: &mut Ui, app: &mut App, changed: &mut bool) {
     } else {
         "grapher.show"
     });
-    let items = [toggle, s.t("grapher.clear"), s.t("grapher.see_graph")];
+    let items = [s.t("grapher.see_graph"), toggle, s.t("grapher.clear")];
     let title = format!("{}(x)", NAMES[index]);
     let Some(picked) = picker(ui, &title, &items, 1) else {
         return;
     };
     app.row_menu = None;
     match picked {
-        Some(0) => app.functions.toggle(index),
-        Some(1) => app.functions.set_text(index, String::new()),
+        Some(1) => app.functions.toggle(index),
+        Some(2) => app.functions.set_text(index, String::new()),
         Some(_) => {
             app.save();
             app.tab = GRAPH;

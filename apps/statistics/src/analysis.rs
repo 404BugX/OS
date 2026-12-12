@@ -15,6 +15,7 @@ pub enum Error {
     NotEnough,
     XPositive,
     YPositive,
+    NoY,
 }
 
 #[derive(Clone, Copy, Debug)]

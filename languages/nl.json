@@ -502,7 +502,8 @@
       "Een frequentie is negatief",
       "Te weinig verschillende punten",
       "Dit model vraagt x > 0",
-      "Dit model vraagt y > 0"
+      "Dit model vraagt y > 0",
+      "Y-waarden nodig: vul kolom N/Y in"
     ],
     "model": "Model",
     "models": [
@@ -627,7 +628,10 @@
       "Invers: P(X ≤ a) = p"
     ],
     "to_ans": "OK: opslaan in Ans",
-    "stored": "Opgeslagen in Ans"
+    "stored": "Opgeslagen in Ans",
+    "change": "Wijzigen",
+    "back": "Terug",
+    "type": "Soort"
   },
   "apps": {
     "home": "Start",

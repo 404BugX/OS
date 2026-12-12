@@ -59,11 +59,16 @@ struct Analysis {
 impl Analysis {
     fn of(rows: &[[f64; 2]], model: Model) -> Self {
         let points = analysis::points(rows);
+        let one = analysis::one_var(rows);
+        let mut fit = analysis::fit(model, &points);
+        if matches!(fit, Err(Error::Empty)) && one.is_ok() {
+            fit = Err(Error::NoY);
+        }
         Analysis {
-            one: analysis::one_var(rows),
+            one,
             weighted: analysis::weighted(rows).unwrap_or_default(),
             two: analysis::two_var(&points),
-            fit: analysis::fit(model, &points),
+            fit,
             points,
         }
     }

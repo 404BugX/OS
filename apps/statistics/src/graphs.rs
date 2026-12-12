@@ -173,7 +173,10 @@ fn scatter(app: &mut App, ui: &mut Ui, _s: Lang) -> Result<String, crate::Error>
         .iter()
         .flat_map(|analysis| analysis.points.iter().copied());
     if all.clone().next().is_none() {
-        return Err(crate::Error::Empty);
+        return Err(match app.analysis[app.selected].one {
+            Ok(_) => crate::Error::NoY,
+            Err(_) => crate::Error::Empty,
+        });
     }
     let mut window = Window::default();
     window.fit(all);

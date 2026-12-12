@@ -502,7 +502,8 @@
       "A frequency is negative",
       "Not enough distinct points",
       "This model needs x > 0",
-      "This model needs y > 0"
+      "This model needs y > 0",
+      "Needs Y values: fill column N/Y"
     ],
     "model": "Model",
     "models": [
@@ -627,7 +628,10 @@
       "Inverse: P(X ≤ a) = p"
     ],
     "to_ans": "OK: store in Ans",
-    "stored": "Stored in Ans"
+    "stored": "Stored in Ans",
+    "change": "Change",
+    "back": "Back",
+    "type": "Type"
   },
   "apps": {
     "home": "Home",
