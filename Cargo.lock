@@ -516,6 +516,7 @@ version = "0.1.0"
 dependencies = [
  "graphite-ui",
  "libm",
+ "librecalc-numeric",
  "n0120-hardware",
 ]
 
@@ -536,6 +537,7 @@ dependencies = [
  "graphite-ui",
  "librecalc-abi",
  "librecalc-i18n",
+ "librecalc-numeric",
 ]
 
 [[package]]
@@ -714,6 +716,7 @@ dependencies = [
  "librecalc-eigenmath",
  "librecalc-i18n",
  "librecalc-math",
+ "librecalc-numeric",
  "n0120-hardware",
 ]
 
@@ -735,6 +738,7 @@ dependencies = [
  "libm",
  "librecalc-abi",
  "librecalc-math",
+ "librecalc-numeric",
 ]
 
 [[package]]
@@ -824,6 +828,7 @@ dependencies = [
  "libm",
  "librecalc-abi",
  "librecalc-i18n",
+ "librecalc-numeric",
  "n0120-hardware",
 ]
 
@@ -893,6 +898,7 @@ dependencies = [
  "graphite-ui",
  "librecalc-abi",
  "librecalc-i18n",
+ "librecalc-numeric",
  "n0120-hardware",
 ]
 

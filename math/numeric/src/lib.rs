@@ -5,9 +5,11 @@
 extern crate alloc;
 
 mod expr;
+mod float;
 mod format;
 pub mod solve;
 pub mod special;
 
 pub use expr::{Angle, Error, Expr, Names, parse, value_of};
+pub use float::{Float, parse_float};
 pub use format::format;

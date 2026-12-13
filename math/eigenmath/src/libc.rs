@@ -8,6 +8,7 @@ use core::alloc::Layout;
 use core::ffi::{CStr, c_char};
 use core::fmt::Write;
 use core::ptr::null_mut;
+use librecalc_numeric::{Float, parse_float};
 
 /// malloc() keeps the size in front of each block, because dealloc() needs the layout.
 const HEADER: usize = 8;
@@ -90,7 +91,7 @@ unsafe extern "C" fn atof(s: *const c_char) -> f64 {
     }
     core::str::from_utf8(&bytes[start..end])
         .ok()
-        .and_then(|number| number.parse().ok())
+        .and_then(|number| parse_float(number).ok())
         .unwrap_or(0.0)
 }
 
@@ -106,12 +107,12 @@ pub fn format_g(value: f64, out: &mut String) {
         return;
     }
     let mut scientific = String::new();
-    let _ = write!(scientific, "{value:.5e}");
+    let _ = write!(scientific, "{:.5e}", Float(value));
     let (mantissa, exponent) = scientific.split_once('e').unwrap_or((&scientific, "0"));
     let exponent: i32 = exponent.parse().unwrap_or(0);
     let start = out.len();
     if (-4..6).contains(&exponent) {
-        let _ = write!(out, "{value:.*}", (5 - exponent) as usize);
+        let _ = write!(out, "{:.*}", (5 - exponent) as usize, Float(value));
         trim_fraction(out, start);
     } else {
         out.push_str(mantissa);

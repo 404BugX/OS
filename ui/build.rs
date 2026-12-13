@@ -43,6 +43,8 @@ fn rasterize(path: &str, size: f32, characters: impl Iterator<Item = char>) -> S
     println!("cargo:rerun-if-changed={path}");
     let font = fontdue::Font::from_bytes(fs::read(path).unwrap(), Default::default()).unwrap();
     let line = font.horizontal_line_metrics(size).unwrap();
+    let mut characters = characters.peekable();
+    let first = *characters.peek().unwrap();
     let (mut glyphs, mut bits) = (String::new(), Vec::new());
     for character in characters {
         let (metrics, coverage) = font.rasterize(character, size);
@@ -68,7 +70,7 @@ fn rasterize(path: &str, size: f32, characters: impl Iterator<Item = char>) -> S
         );
     }
     format!(
-        "    FontData {{ line_height: {}, glyphs: &[{glyphs}], bits: &{bits:?} }},\n",
+        "    FontData {{ first: {first:?}, line_height: {}, glyphs: &[{glyphs}], bits: &{bits:?} }},\n",
         line.new_line_size.round()
     )
 }
@@ -87,14 +89,20 @@ fn main() {
     if render {
         writeln!(out, "const EXTRA: &str = {EXTRA:?};").unwrap();
         out += &format!("static FONTS: [FontData; {}] = [\n", FONTS.len());
-        for (_, weight, size) in FONTS {
+        for (name, weight, size) in FONTS {
             let path = format!("assets/PlusJakartaSans-{weight}.ttf");
+            // The clock's large font only needs digits, separators and the '?' fallback.
+            let (first, last, extra) = if name == "DisplayStrong" {
+                ('.', '?', "")
+            } else {
+                (' ', '\u{ff}', EXTRA)
+            };
             out += &rasterize(
                 &path,
                 size,
-                (0x20..=0xFF)
+                (first as u32..=last as u32)
                     .map(|code| char::from_u32(code).unwrap())
-                    .chain(EXTRA.chars()),
+                    .chain(extra.chars()),
             );
         }
         out += "];\n";

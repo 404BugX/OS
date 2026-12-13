@@ -371,8 +371,7 @@ fn tokenize(expr: &str) -> Result<Vec<Tok>, &'static str> {
                         i += 1;
                     }
                 }
-                let val: f64 = expr[start..i]
-                    .parse()
+                let val = librecalc_numeric::parse_float(&expr[start..i])
                     .map_err(|_| Lang::current().t("units.invalid_number"))?;
                 Tok::Num(val)
             }

@@ -13,3 +13,4 @@ librecalc-abi = { workspace = true }
 graphite-ui = { workspace = true }
 librecalc-math = { path = "../../math" }
 librecalc-eigenmath = { path = "../../math/eigenmath" }
+librecalc-numeric.workspace = true

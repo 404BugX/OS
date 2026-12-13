@@ -167,6 +167,7 @@ struct Glyph {
 
 #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
 struct FontData {
+    first: char,
     line_height: u8,
     glyphs: &'static [Glyph],
     bits: &'static [u8],
@@ -177,12 +178,12 @@ fn glyph(font: &FontData, character: char) -> &Glyph {
     let index = EXTRA
         .chars()
         .position(|extra| extra == character)
-        .map_or((character as usize).wrapping_sub(0x20), |position| {
+        .map_or((character as usize).wrapping_sub(font.first as usize), |position| {
             0xE0 + position
         });
     font.glyphs
         .get(index)
-        .unwrap_or(&font.glyphs['?' as usize - 0x20])
+        .unwrap_or(&font.glyphs['?' as usize - font.first as usize])
 }
 
 #[derive(Clone, PartialEq)]

@@ -15,7 +15,7 @@ LIBRARY_ELF := $(BUILD)/graphite-ui.elf
 LIBRARY_SYMBOLS := $(BUILD)/graphite-ui.sym
 FIRMWARE_BIN := $(BUILD)/librecalc-firmware.bin
 FLASH_START := 0x90000000
-SHARED_EXPORTS := librecalc_ui_draw librecalc_ui_text_size librecalc_ui_key_text librecalc_i18n_lookup
+SHARED_EXPORTS := librecalc_ui_draw librecalc_ui_text_size librecalc_ui_key_text librecalc_i18n_lookup librecalc_float_parse librecalc_float_fmt
 LAST_APPS := units settings usb
 APPS := home $(filter-out home $(LAST_APPS),$(sort $(notdir $(wildcard apps/*)))) $(LAST_APPS)
 

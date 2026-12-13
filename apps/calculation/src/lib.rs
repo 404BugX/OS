@@ -219,7 +219,7 @@ fn main() -> u32 {
             let approx = result
                 .as_ref()
                 .ok()
-                .filter(|exact| exact.parse::<f64>().is_err() && !exact.contains('['))
+                .filter(|exact| librecalc_numeric::parse_float(exact).is_err() && !exact.contains('['))
                 .filter(|exact| !eigenmath::has_variables(exact))
                 .and_then(|exact| eval(&format!("float({exact})")).ok())
                 .unwrap_or_default();

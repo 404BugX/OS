@@ -5,6 +5,7 @@ extern crate alloc;
 
 use alloc::{string::String, vec::Vec};
 use graphite_ui::{Command, Font, Shape, Theme, Ui, color::*, text_size};
+use librecalc_numeric::Float;
 use n0120_hardware::{Rect, keyboard::Key};
 
 pub const CURVES: [u16; 6] = [
@@ -158,10 +159,10 @@ pub fn tick_label(value: f64, step: f64) -> String {
     let value = if libm::fabs(value) < step * 1e-6 { 0.0 } else { value };
     let decimals = (-libm::floor(libm::log10(step))).clamp(0.0, 8.0) as usize;
     if libm::fabs(value) >= 1e5 || (value != 0.0 && libm::fabs(value) < 1e-4) {
-        let text = alloc::format!("{value:.1e}");
+        let text = alloc::format!("{:.1e}", Float(value));
         return text.replace("e", "E").replace(".0E", "E");
     }
-    alloc::format!("{value:.decimals$}")
+    alloc::format!("{:.decimals$}", Float(value))
 }
 
 #[derive(Clone, Copy)]

@@ -8,6 +8,7 @@ description = "Eigenmath, the computer algebra system used by LibreCalc"
 [dependencies]
 librecalc-abi = { workspace = true }
 librecalc-math = { path = ".." }
+librecalc-numeric.workspace = true
 libm = "0.2"
 
 [build-dependencies]

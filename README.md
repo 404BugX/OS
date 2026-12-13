@@ -47,21 +47,3 @@ LibreCalc is licensed under the GNU General Public License version 3 only.
 See [LICENSE](LICENSE).
 
 The LibreCalc Project is not affiliated with, or endorsed by NumWorks SAS.
-
-## Shared variables and clipboard
-
-The variables `Ans` and `A` to `Z` belong to every app: `graphite_ui::shared::{variable,
-set_variable, variables}` read and write them, as text in the calculation app's syntax, under the
-store keys `var/<name>`.
-
-The clipboard (`clipboard_read`, `clipboard_write`, at most `CLIPBOARD_SIZE` bytes) lives in RAM
-until the calculator restarts. In every app, SHIFT + x,n,t copies and SHIFT + toolbox pastes:
-`Ui::take_copy` and `Ui::take_paste` report those presses, and text fields handle them already.
-
-## Power
-
-Idle for 30 seconds, the screen dims; after a minute it goes dark (the next key press only lights
-it up). After the **Sleep after** time in Settings (5 minutes by default, `AUTO_OFF`), the
-calculator sleeps as if ON/OFF had been pressed, unless USB powers it; ON/OFF wakes it with every
-app as it was. Home warns once at 10 % battery, and the kernel shuts down when the battery stays
-below 3.5 V for 10 seconds without charging, before a brown-out can interrupt a flash write.

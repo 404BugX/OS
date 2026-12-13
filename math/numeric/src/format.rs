@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 use alloc::{format, string::String};
+use crate::Float;
 
 /// `value` with at most `digits` significant digits (1 to 15), without trailing zeros: `0.25`,
 /// `-1234`, `1.5E-7`, `3E12`. Scientific notation below 1E-4 and from 10^digits on. `undef` for
@@ -16,7 +17,7 @@ pub fn format(value: f64, digits: usize) -> String {
         return "0".into();
     }
     // Rounded to `digits` first: 9.9999 may become 10.
-    let scientific = format!("{:.*e}", digits - 1, value);
+    let scientific = format!("{:.*e}", digits - 1, Float(value));
     let (mantissa, exponent) = scientific.split_once('e').unwrap_or((&scientific, "0"));
     let exponent: i32 = exponent.parse().unwrap_or(0);
     if exponent < -4 || exponent >= digits as i32 {
@@ -24,7 +25,7 @@ pub fn format(value: f64, digits: usize) -> String {
         return format!("{mantissa}E{exponent}");
     }
     let decimals = (digits as i32 - 1 - exponent).max(0) as usize;
-    trim(&format!("{value:.decimals$}")).into()
+    trim(&format!("{:.decimals$}", Float(value))).into()
 }
 
 fn trim(text: &str) -> &str {

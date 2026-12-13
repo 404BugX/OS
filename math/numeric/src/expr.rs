@@ -528,7 +528,7 @@ impl Parser<'_> {
                 self.at = end;
             }
         }
-        let value: f64 = text.parse().map_err(|_| Error::Syntax)?;
+        let value = crate::parse_float(&text).map_err(|_| Error::Syntax)?;
         self.ops.push(Op::Num(value));
         Ok(())
     }

@@ -4,6 +4,7 @@
 
 pub use graphite_ui::*;
 extern crate librecalc_i18n;
+extern crate librecalc_numeric;
 
 struct NoAllocator;
 

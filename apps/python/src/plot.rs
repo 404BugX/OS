@@ -8,6 +8,7 @@ use alloc::vec::Vec;
 use core::ffi::c_void;
 use graphite_ui::color::{BLACK, NEUTRAL_200, NEUTRAL_700, WHITE};
 use graphite_ui::{Command, Font, Shape};
+use librecalc_numeric::Float;
 use n0120_hardware::Rect;
 use n0120_hardware::keyboard::Key;
 
@@ -185,9 +186,9 @@ fn tick_label(value: f32, step: f32) -> String {
     let decimals = (-libm::floorf(libm::log10f(step))).clamp(0.0, 6.0) as usize;
     let value = if libm::fabsf(value) < step / 1000.0 { 0.0 } else { value };
     if libm::fabsf(value) >= 1e6 || (value != 0.0 && libm::fabsf(value) < 1e-4) {
-        format!("{value:.1e}")
+        format!("{:.1e}", Float(f64::from(value)))
     } else {
-        format!("{value:.decimals$}")
+        format!("{:.decimals$}", Float(f64::from(value)))
     }
 }
 

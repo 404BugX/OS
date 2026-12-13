@@ -9,5 +9,8 @@ publish = false
 [lib]
 bench = false
 
+[features]
+shared-library = []
+
 [dependencies]
 libm = "0.2"

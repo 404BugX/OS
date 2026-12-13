@@ -14,3 +14,4 @@ bench = false
 n0120-hardware.workspace = true
 graphite-ui.workspace = true
 libm = "0.2"
+librecalc-numeric.workspace = true
