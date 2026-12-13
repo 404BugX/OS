@@ -90,12 +90,6 @@ fn main() -> u32 {
         .min(2) as usize;
     eigenmath::set_angle_mode([AngleMode::Rad, AngleMode::Deg, AngleMode::Grad][angle]);
     let mut history = saved::load_history();
-    if shared::variables().is_empty() {
-        for (name, value) in saved::load_variables() {
-            shared::set_variable(&name, &value);
-        }
-    }
-    saved::forget_variables();
     let mut variables = shared::variables();
     for (name, value) in &variables {
         let _ = eigenmath::assign(name, value);

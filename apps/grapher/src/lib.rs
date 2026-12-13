@@ -42,19 +42,15 @@ struct App {
     row_menu: Option<usize>,
     angle: Angle,
     changed_at: Option<u64>,
-    saved: Vec<u8>,
 }
 
 fn main() -> u32 {
     let angle = Angle::from_setting(librecalc_abi::setting(setting::ANGLE_UNIT).unwrap_or(0));
-    let (saved, bytes) = saved::load().unwrap_or_else(|| {
-        let saved = Saved {
-            functions: Vec::new(),
-            window: Graph::default_window(),
-            start: "0".into(),
-            step: "1".into(),
-        };
-        (saved, Vec::new())
+    let saved = saved::load().unwrap_or_else(|| Saved {
+        functions: Vec::new(),
+        window: Graph::default_window(),
+        start: "0".into(),
+        step: "1".into(),
     });
     let functions = Functions::new(saved.functions, angle);
     let mut app = App {
@@ -67,7 +63,6 @@ fn main() -> u32 {
         row_menu: None,
         angle,
         changed_at: None,
-        saved: bytes,
     };
     graphite_ui::run(|ui| frame(ui, &mut app))
 }
@@ -85,7 +80,7 @@ impl App {
             start: self.table.start_text.clone(),
             step: self.table.step_text.clone(),
         };
-        saved::write(saved::encode(&saved), &mut self.saved);
+        saved::save(&saved);
         self.changed_at = None;
     }
 

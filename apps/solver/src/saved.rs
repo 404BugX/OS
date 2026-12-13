@@ -7,14 +7,7 @@ use alloc::{string::String, vec, vec::Vec};
 const FORMAT: u8 = 1;
 
 pub fn load(key: &[u8]) -> Option<(u8, Vec<String>)> {
-    let mut buffer = vec![0; 512];
-    let length = librecalc_abi::store_read(key, &mut buffer).ok()? as usize;
-    if length > buffer.len() {
-        buffer.resize(length, 0);
-        librecalc_abi::store_read(key, &mut buffer).ok()?;
-    }
-    buffer.truncate(length);
-    let (&[format, choice], mut rest) = buffer.split_first_chunk::<2>()?;
+    let (&[format, choice], mut rest) = librecalc_abi::store_get(key).ok()?.split_first_chunk::<2>()?;
     if format != FORMAT {
         return None;
     }
@@ -34,5 +27,5 @@ pub fn save(key: &[u8], choice: u8, texts: &[&str]) {
         out.extend_from_slice(&(text.len() as u16).to_le_bytes());
         out.extend_from_slice(text);
     }
-    let _ = librecalc_abi::store_write(key, &out);
+    let _ = librecalc_abi::store_set(key, &out);
 }

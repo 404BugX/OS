@@ -39,11 +39,6 @@ pub fn current() -> Option<(u32, Process)> {
     })
 }
 
-pub fn app(owner: u32) -> Option<&'static AppHeader> {
-    let slot = owner.checked_sub(1)? as usize;
-    cortex_m::interrupt::free(|cs| Some(PROCESSES.borrow(cs).borrow().get(slot)?.as_ref()?.app))
-}
-
 unsafe extern "C" {
     static __boot_app: u8;
     static __apps_start: u8;

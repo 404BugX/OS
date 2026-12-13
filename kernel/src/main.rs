@@ -19,7 +19,6 @@ mod keyboard;
 mod memory;
 mod power;
 mod process;
-mod settings;
 mod storage;
 mod svc;
 mod usb;
@@ -68,10 +67,9 @@ fn main() -> ! {
     core.SCB.enable_dcache(&mut core.CPUID);
     initialize_keyboard();
     initialize_timer();
-    settings::init();
-    keyboard::set_brightness(settings::get(librecalc_abi::setting::BRIGHTNESS));
+    keyboard::set_brightness(librecalc_abi::setting(librecalc_abi::setting::BRIGHTNESS).unwrap_or(0));
     let _ = initialize_battery();
-    initialize_rtc(settings::get(librecalc_abi::setting::TIME));
+    initialize_rtc(librecalc_abi::setting(librecalc_abi::setting::TIME).unwrap_or(0));
     process::init();
     usb::init();
 

@@ -12,13 +12,11 @@ pub const EXTERNAL_FLASH_SIZE: u32 = 8 * 1024 * 1024;
 pub const EXTERNAL_FLASH_END: u32 = EXTERNAL_FLASH_START + EXTERNAL_FLASH_SIZE;
 
 pub const FIRMWARE_SLOT_SIZE: u32 = EXTERNAL_FLASH_SIZE / 2;
-pub const SETTINGS_SIZE: u32 = 64 * 1024;
-pub const SETTINGS_END: u32 = EXTERNAL_FLASH_START + FIRMWARE_SLOT_SIZE;
-pub const SETTINGS_START: u32 = SETTINGS_END - SETTINGS_SIZE;
-pub const SLOT_CAPACITY: u32 = SETTINGS_START - EXTERNAL_FLASH_START;
-pub const STORAGE_SIZE: u32 = 1024 * 1024;
-pub const STORAGE_END: u32 = SETTINGS_START;
-pub const STORAGE_START: u32 = STORAGE_END - STORAGE_SIZE;
+/// Epsilon keeps its persisting bytes in a slot's last 64 KiB, so its images end before them.
+pub const SLOT_CAPACITY: u32 = FIRMWARE_SLOT_SIZE - 64 * 1024;
+/// LibreCalc's key-value store, at the end of slot A (kernel/src/storage.rs).
+pub const STORAGE_SIZE: u32 = 256 * 1024;
+pub const STORAGE_START: u32 = EXTERNAL_FLASH_START + FIRMWARE_SLOT_SIZE - STORAGE_SIZE;
 pub const FIRMWARE_CAPACITY: u32 = STORAGE_START - EXTERNAL_FLASH_START;
 pub const FIRMWARE_HEADER_SIZE: u32 = 1024;
 pub const VECTOR_TABLE_SIZE: u32 = 1024;

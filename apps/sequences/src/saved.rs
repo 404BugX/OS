@@ -3,7 +3,7 @@
 use crate::engine::{Definition, Kind};
 use alloc::{string::String, vec, vec::Vec};
 
-const KEY: &[u8] = b"sequences";
+const KEY: &[u8] = b"sequences/state";
 const FORMAT: u8 = 1;
 
 pub struct Saved {
@@ -46,18 +46,12 @@ pub fn save(saved: &Saved) {
             .for_each(|text| put(&mut out, text));
     }
     out.extend_from_slice(&(saved.end as i32).to_le_bytes());
-    let _ = librecalc_abi::store_write(KEY, &out);
+    let _ = librecalc_abi::store_set(KEY, &out);
 }
 
 pub fn load() -> Option<Saved> {
-    let mut buffer = vec![0; 512];
-    let length = librecalc_abi::store_read(KEY, &mut buffer).ok()? as usize;
-    if length > buffer.len() {
-        buffer.resize(length, 0);
-        librecalc_abi::store_read(KEY, &mut buffer).ok()?;
-    }
-    buffer.truncate(length);
-    let mut reader = Reader(buffer.get(1..).filter(|_| buffer[0] == FORMAT)?);
+    let data = librecalc_abi::store_get(KEY).ok()?;
+    let mut reader = Reader(data.get(1..).filter(|_| data[0] == FORMAT)?);
     let mut definitions: [Definition; 3] = Default::default();
     for definition in &mut definitions {
         definition.kind = *Kind::ALL.get(usize::from(reader.bytes::<1>()?[0]))?;

@@ -3,7 +3,7 @@
 use crate::law::{Kind, Law};
 use alloc::{string::String, vec, vec::Vec};
 
-const KEY: &[u8] = b"inputs";
+const KEY: &[u8] = b"probability/inputs";
 const FORMAT: u8 = 1;
 
 #[derive(Clone, PartialEq)]
@@ -43,28 +43,8 @@ fn put(out: &mut Vec<u8>, text: &str) {
 }
 
 impl Inputs {
-    pub fn encode(&self) -> Vec<u8> {
-        let mut out = vec![FORMAT, self.law as u8, self.kind as u8];
-        for text in self.parameters.iter().flatten() {
-            put(&mut out, text);
-        }
-        for text in [&self.a, &self.b, &self.p] {
-            put(&mut out, text);
-        }
-        out
-    }
-
     pub fn load() -> Self {
-        let read = || {
-            let mut buffer = vec![0; 512];
-            let length = librecalc_abi::store_read(KEY, &mut buffer).ok()? as usize;
-            if length > buffer.len() {
-                buffer.resize(length, 0);
-                librecalc_abi::store_read(KEY, &mut buffer).ok()?;
-            }
-            Self::decode(buffer.get(..length)?)
-        };
-        read().unwrap_or_default()
+        librecalc_abi::store_get(KEY).ok().and_then(Self::decode).unwrap_or_default()
     }
 
     fn decode(data: &[u8]) -> Option<Self> {
@@ -93,11 +73,14 @@ impl Inputs {
         })
     }
 
-    pub fn save(&self, saved: &mut Vec<u8>) {
-        let data = self.encode();
-        if data != *saved {
-            let _ = librecalc_abi::store_write(KEY, &data);
-            *saved = data;
+    pub fn save(&self) {
+        let mut out = vec![FORMAT, self.law as u8, self.kind as u8];
+        for text in self.parameters.iter().flatten() {
+            put(&mut out, text);
         }
+        for text in [&self.a, &self.b, &self.p] {
+            put(&mut out, text);
+        }
+        let _ = librecalc_abi::store_set(KEY, &out);
     }
 }

@@ -12,7 +12,7 @@ macro_rules! syscall_definitions {
                 copy(env!("CARGO_PKG_VERSION"), buffer)
             }
             0x01 => fn abi_version(buffer: &mut [u8]) -> &str {
-                copy("1.2.0", buffer)
+                copy("2.0.0", buffer)
             }
             0x02 => fn reset() -> () {
                 n0120_hardware::reset()
@@ -80,16 +80,6 @@ macro_rules! syscall_definitions {
                 }
                 Ok(())
             }
-            0x50 => fn setting(key: u32) -> u32 {
-                Ok(crate::settings::get(key))
-            }
-            0x51 => fn set_setting(key: u32, value: u32) -> () {
-                crate::settings::set(key, value)?;
-                if key == librecalc_abi::setting::BRIGHTNESS {
-                    crate::keyboard::set_brightness(value);
-                }
-                Ok(())
-            }
             0x60 => fn battery() -> u32 {
                 let percent = n0120_hardware::battery_percentage().map_err(|_| Error::EIO)?;
                 Ok(u32::from(percent) | u32::from(n0120_hardware::battery_is_charging()) << 8)
@@ -101,7 +91,8 @@ macro_rules! syscall_definitions {
                 let h = hours.min(23);
                 let m = minutes.min(59);
                 let s = seconds.min(59);
-                crate::settings::set(librecalc_abi::setting::TIME, (h << 16) | (m << 8) | s)?;
+                let time = (h << 16) | (m << 8) | s;
+                crate::storage::set(librecalc_abi::setting::TIME, &time.to_le_bytes())?;
                 n0120_hardware::set_time(h, m, s);
                 Ok(())
             }
@@ -111,33 +102,26 @@ macro_rules! syscall_definitions {
             0x71 => fn usb_write(buffer: &[u8]) -> u32 {
                 crate::usb::write(owner, buffer)
             }
-            0x80 => fn store_read(key: &[u8], buffer: &mut [u8]) -> u32 {
-                crate::storage::read(owner, key, buffer)
+            /// The value under `key`, in place in the flash: read it before the next `store_set`
+            /// or `store_del`, which may move it. `ENOENT` when there is none.
+            0x80 => fn store_get(key: &[u8]) -> &'static [u8] {
+                crate::storage::get(key)
             }
-            0x81 => fn store_write(key: &[u8], data: &[u8]) -> () {
-                crate::storage::write(owner, key, data)
+            /// Keys are 1 to 64 bytes and values up to 32 KiB; every app sees every key.
+            /// `ENOSPC` when the store is full.
+            0x81 => fn store_set(key: &[u8], value: &[u8]) -> () {
+                crate::storage::set(key, value)?;
+                if key == librecalc_abi::setting::BRIGHTNESS {
+                    crate::keyboard::set_brightness(value.try_into().map_or(0, u32::from_le_bytes));
+                }
+                Ok(())
             }
-            0x82 => fn store_delete(key: &[u8]) -> () {
-                crate::storage::delete(owner, key)
+            0x82 => fn store_del(key: &[u8]) -> () {
+                crate::storage::del(key)
             }
-            0x83 => fn store_key(index: u32, buffer: &mut [u8]) -> u32 {
-                crate::storage::key(owner, index, buffer)
-            }
-            0x84 => fn store_usage() -> u64 {
-                crate::storage::usage(owner)
-            }
-            /// Storage that every app shares, such as the variables A to Z: same rules as `store_read`.
-            0x85 => fn shared_read(key: &[u8], buffer: &mut [u8]) -> u32 {
-                crate::storage::shared_read(owner, key, buffer)
-            }
-            0x86 => fn shared_write(key: &[u8], data: &[u8]) -> () {
-                crate::storage::shared_write(owner, key, data)
-            }
-            0x87 => fn shared_delete(key: &[u8]) -> () {
-                crate::storage::shared_delete(owner, key)
-            }
-            0x88 => fn shared_key(index: u32, buffer: &mut [u8]) -> u32 {
-                crate::storage::shared_key(owner, index, buffer)
+            /// The `index`th key that starts with `prefix`, in place like `store_get`.
+            0x83 => fn store_keys(prefix: &[u8], index: u32) -> &'static [u8] {
+                crate::storage::keys(prefix, index)
             }
             /// Copies the clipboard's text into `buffer` and returns its whole length, which may
             /// be larger than `buffer`. The clipboard lasts until the calculator restarts.
@@ -304,16 +288,23 @@ impl Ret for u64 {
     }
 }
 
-impl Ret for &str {
+impl Ret for &[u8] {
     fn encode(self) -> u64 {
         self.as_ptr() as u64 | (self.len() as u64) << 32
     }
 
     unsafe fn decode(raw: u64) -> Result<Self, Error> {
-        core::str::from_utf8(unsafe {
-            core::slice::from_raw_parts(raw as u32 as *const u8, (raw >> 32) as usize)
-        })
-        .map_err(|_| Error::EABI)
+        Ok(unsafe { core::slice::from_raw_parts(raw as u32 as *const u8, (raw >> 32) as usize) })
+    }
+}
+
+impl Ret for &str {
+    fn encode(self) -> u64 {
+        Ret::encode(self.as_bytes())
+    }
+
+    unsafe fn decode(raw: u64) -> Result<Self, Error> {
+        core::str::from_utf8(unsafe { <&[u8] as Ret>::decode(raw)? }).map_err(|_| Error::EABI)
     }
 }
 

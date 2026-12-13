@@ -3,7 +3,7 @@
 use alloc::{string::String, vec, vec::Vec};
 use graphite_plot::Window;
 
-const KEY: &[u8] = b"grapher";
+const KEY: &[u8] = b"grapher/state";
 const FORMAT: u8 = 1;
 
 pub struct Saved {
@@ -19,7 +19,7 @@ fn put(out: &mut Vec<u8>, text: &str) {
     out.extend_from_slice(text);
 }
 
-pub fn encode(saved: &Saved) -> Vec<u8> {
+pub fn save(saved: &Saved) {
     let mut out = vec![FORMAT];
     for (text, visible) in &saved.functions {
         out.push(u8::from(*visible));
@@ -36,14 +36,7 @@ pub fn encode(saved: &Saved) -> Vec<u8> {
     }
     put(&mut out, &saved.start);
     put(&mut out, &saved.step);
-    out
-}
-
-pub fn write(data: Vec<u8>, last: &mut Vec<u8>) {
-    if data != *last {
-        let _ = librecalc_abi::store_write(KEY, &data);
-        *last = data;
-    }
+    let _ = librecalc_abi::store_set(KEY, &out);
 }
 
 struct Reader<'a>(&'a [u8]);
@@ -65,15 +58,9 @@ impl Reader<'_> {
     }
 }
 
-pub fn load() -> Option<(Saved, Vec<u8>)> {
-    let mut buffer = vec![0; 1024];
-    let length = librecalc_abi::store_read(KEY, &mut buffer).ok()? as usize;
-    if length > buffer.len() {
-        buffer.resize(length, 0);
-        librecalc_abi::store_read(KEY, &mut buffer).ok()?;
-    }
-    buffer.truncate(length);
-    let mut reader = Reader(buffer.get(1..).filter(|_| buffer[0] == FORMAT)?);
+pub fn load() -> Option<Saved> {
+    let data = librecalc_abi::store_get(KEY).ok()?;
+    let mut reader = Reader(data.get(1..).filter(|_| data[0] == FORMAT)?);
     let mut functions = Vec::new();
     for _ in 0..crate::functions::NAMES.len() {
         let visible = reader.bytes(1)?[0] != 0;
@@ -85,11 +72,10 @@ pub fn load() -> Option<(Saved, Vec<u8>)> {
         reader.number()?,
         reader.number()?,
     );
-    let saved = Saved {
+    Some(Saved {
         functions,
         window,
         start: reader.text()?,
         step: reader.text()?,
-    };
-    Some((saved, buffer))
+    })
 }

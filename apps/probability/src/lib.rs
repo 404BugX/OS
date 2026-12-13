@@ -239,7 +239,6 @@ fn field(ui: &mut Ui, label: &str, placeholder: &str, text: &mut String) -> bool
 
 fn main() -> u32 {
     let mut inputs = Inputs::load();
-    let mut saved = inputs.encode();
     let mut screen = Screen::Laws;
     let mut start = true;
     let mut current = Distribution::new(Law::Normal, [0.0, 1.0]).ok();
@@ -257,7 +256,7 @@ fn main() -> u32 {
             ui.set_focus(inputs.law);
         }
         if ui.take(Key::Back) {
-            inputs.save(&mut saved);
+            inputs.save();
             match screen {
                 Screen::Laws => return ui.exit(0),
                 Screen::Parameters => {
@@ -305,7 +304,7 @@ fn main() -> u32 {
                         inputs.a.clear();
                         inputs.b.clear();
                     }
-                    inputs.save(&mut saved);
+                    inputs.save();
                     screen = Screen::Parameters;
                     ui.transition(true);
                 }
@@ -355,7 +354,7 @@ fn main() -> u32 {
                     current = Some(d);
                     outcome = calculate(s, &d, &inputs);
                     stored = false;
-                    inputs.save(&mut saved);
+                    inputs.save();
                     screen = Screen::Calculation;
                     ui.transition(true);
                     ui.set_focus(1);
@@ -499,7 +498,7 @@ fn main() -> u32 {
                             }
                         });
                     if !menu {
-                        inputs.save(&mut saved);
+                        inputs.save();
                     }
                 }
                 if changed {

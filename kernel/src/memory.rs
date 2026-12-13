@@ -83,8 +83,7 @@ pub fn init() {
         for (number, start) in (1..).zip(app_regions()) {
             mpu.rnr.write(number);
             mpu.rbar.write(start as u32);
-            mpu.rasr
-                .write(READ_WRITE | XN | WRITE_BACK | (0xFF << 8) | size(32 * 1024));
+            mpu.rasr                .write(READ_WRITE | XN | WRITE_BACK | (0xFF << 8) | size(32 * 1024));
         }
         mpu.rnr.write(APP_REGION_COUNT as u32 + 1);
         mpu.rbar.write(EXTERNAL_FLASH_START);

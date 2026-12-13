@@ -52,7 +52,8 @@ pub fn set_brightness(level: u32) {
 }
 
 fn auto_off() -> Option<u64> {
-    let minutes = match crate::settings::get(librecalc_abi::setting::AUTO_OFF) {
+    let stored = crate::storage::get(librecalc_abi::setting::AUTO_OFF);
+    let minutes = match stored.map_or(0, |value| value.try_into().map_or(0, u32::from_le_bytes)) {
         0 => 5,
         u32::MAX => return None,
         minutes => u64::from(minutes),

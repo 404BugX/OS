@@ -4,8 +4,8 @@ use core::ptr::read_volatile;
 #[cfg(target_arch = "arm")]
 use core::{arch::asm, ptr::write_volatile};
 use n0120_hardware::{
-    AXI_SRAM, DTCM, EXTERNAL_FLASH_START, FIRMWARE_HEADER_SIZE, FIRMWARE_SLOT_SIZE, SETTINGS_SIZE,
-    SLOT_CAPACITY, initialize_spi,
+    AXI_SRAM, DTCM, EXTERNAL_FLASH_START, FIRMWARE_HEADER_SIZE, FIRMWARE_SLOT_SIZE, SLOT_CAPACITY,
+    initialize_spi,
 };
 #[cfg(target_arch = "arm")]
 use n0120_hardware::{
@@ -47,15 +47,12 @@ pub fn get_slot(slot: usize) -> Option<(&'static str, [u8; 8])> {
     Some((name, version))
 }
 
-/// When the slot runs Epsilon in exam mode, the bootloader boots it without a menu
-/// This may not be entirely safe
 pub fn epsilon_exam_mode(slot: usize) -> bool {
     let Some(("Epsilon", _)) = get_slot(slot) else {
         return false;
     };
-    let settings_end = SLOT_STARTS[slot] + FIRMWARE_SLOT_SIZE;
-    // Epsilon’s exam log starts 1 KiB into its persistent area.
-    let value = (settings_end - SETTINGS_SIZE + 0x400..settings_end)
+    let start = SLOT_STARTS[slot];
+    let value = (start + SLOT_CAPACITY + 0x400..start + FIRMWARE_SLOT_SIZE)
         .step_by(2)
         .rev()
         .map(|address| unsafe { read_volatile(address as *const u16) })

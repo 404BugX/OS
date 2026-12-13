@@ -1,30 +1,31 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+use alloc::format;
 use alloc::string::String;
-use alloc::vec;
 use alloc::vec::Vec;
 use librecalc_abi::Error;
 
+const PREFIX: &str = "python/";
 const EXTENSION: &str = ".py";
-// Storage keys are at most 64 bytes.
+// Store keys are at most 64 bytes, with the prefix and the extension.
 pub const MAX_NAME: usize = 40;
 // The store's limit for one value.
 pub const MAX_SIZE: usize = 32 * 1024;
-// Python's share of the storage, counting the scripts' text only.
-const QUOTA: usize = 256 * 1024;
+// Python's share of the store, counting the scripts' text only.
+const QUOTA: usize = 96 * 1024;
 pub const TEMPLATE: &str = "from math import *\n";
 
+fn read(file: &str) -> Option<&'static [u8]> {
+    let source = librecalc_abi::store_get(format!("{PREFIX}{file}").as_bytes()).ok();
+    source.filter(|_| file.ends_with(EXTENSION))
+}
+
 pub fn size(file: &str) -> Option<usize> {
-    if !file.ends_with(EXTENSION) {
-        return None;
-    }
-    librecalc_abi::store_read(file.as_bytes(), &mut []).ok().map(|size| size as usize)
+    read(file).map(<[u8]>::len)
 }
 
 pub fn load(file: &str) -> Option<String> {
-    let mut buffer = vec![0; size(file)?];
-    librecalc_abi::store_read(file.as_bytes(), &mut buffer).ok()?;
-    String::from_utf8(buffer).ok()
+    String::from_utf8(read(file)?.into()).ok()
 }
 
 pub fn save(file: &str, source: &str) -> Result<(), Error> {
@@ -46,7 +47,7 @@ fn write(file: &str, source: &str, replaced: &str) -> Result<(), Error> {
     if others + source.len() > QUOTA {
         return Err(Error::ENOSPC);
     }
-    librecalc_abi::store_write(file.as_bytes(), source.as_bytes())
+    librecalc_abi::store_set(format!("{PREFIX}{file}").as_bytes(), source.as_bytes())
 }
 
 pub fn error_message(error: Error) -> &'static str {
@@ -54,23 +55,16 @@ pub fn error_message(error: Error) -> &'static str {
 }
 
 pub fn delete(file: &str) {
-    let _ = librecalc_abi::store_delete(file.as_bytes());
+    let _ = librecalc_abi::store_del(format!("{PREFIX}{file}").as_bytes());
 }
 
 pub fn list() -> Vec<String> {
-    let mut files = Vec::new();
-    let mut buffer = [0; 64];
-    for index in 0.. {
-        let Ok(length) = librecalc_abi::store_key(index, &mut buffer) else {
-            break;
-        };
-        let key = &buffer[..(length as usize).min(buffer.len())];
-        if let Ok(key) = core::str::from_utf8(key)
-            && key.ends_with(EXTENSION)
-        {
-            files.push(String::from(key));
-        }
-    }
+    let mut files: Vec<String> = (0..)
+        .map_while(|index| librecalc_abi::store_keys(PREFIX.as_bytes(), index).ok())
+        .filter_map(|key| core::str::from_utf8(&key[PREFIX.len()..]).ok())
+        .filter(|file| file.ends_with(EXTENSION))
+        .map(String::from)
+        .collect();
     files.sort();
     files
 }

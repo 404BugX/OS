@@ -32,9 +32,9 @@ const TEMPLATES: [&str; 3] = [
 ];
 const GRAPH: (i16, i16) = (300, 90);
 
-const POLYNOMIAL: &[u8] = b"polynomial";
-const LINEAR: &[u8] = b"linear";
-const EQUATION: &[u8] = b"equation";
+const POLYNOMIAL: &[u8] = b"solver/polynomial";
+const LINEAR: &[u8] = b"solver/linear";
+const EQUATION: &[u8] = b"solver/equation";
 
 #[derive(Clone, Copy, PartialEq)]
 enum Screen {

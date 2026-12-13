@@ -31,7 +31,7 @@ fn get_precision() -> u32 {
     if (1..=14).contains(&raw) { raw } else { 10 }
 }
 
-fn choice(ui: &mut Ui, key: u32, title: &str, options: &[&str]) {
+fn choice(ui: &mut Ui, key: &[u8], title: &str, options: &[&str]) {
     let index = setting(key).unwrap_or(0) as usize % options.len();
     if ui
         .list_row(Icon::CircleDashed, title, options[index])

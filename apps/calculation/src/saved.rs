@@ -2,22 +2,10 @@
 
 use alloc::{string::String, vec, vec::Vec};
 
-const HISTORY: &[u8] = b"history";
-const VARIABLES: &[u8] = b"variables";
+const HISTORY: &[u8] = b"calculation/history";
 const FORMAT: u8 = 1;
 
 pub type Entry = (String, Result<String, usize>, String);
-
-fn load(key: &[u8]) -> Option<Vec<u8>> {
-    let mut buffer = vec![0; 1024];
-    let length = librecalc_abi::store_read(key, &mut buffer).ok()? as usize;
-    if length > buffer.len() {
-        buffer.resize(length, 0);
-        librecalc_abi::store_read(key, &mut buffer).ok()?;
-    }
-    buffer.truncate(length);
-    Some(buffer)
-}
 
 fn put(out: &mut Vec<u8>, text: &str) {
     let text = &text.as_bytes()[..text.len().min(u16::MAX as usize)];
@@ -55,12 +43,12 @@ pub fn save_history(history: &[Entry]) {
         }
         put(&mut out, approx);
     }
-    let _ = librecalc_abi::store_write(HISTORY, &out);
+    let _ = librecalc_abi::store_set(HISTORY, &out);
 }
 
 pub fn load_history() -> Vec<Entry> {
     let entries = || {
-        let data = load(HISTORY)?;
+        let data = librecalc_abi::store_get(HISTORY).ok()?;
         let mut reader = Reader(data.get(1..).filter(|_| data[0] == FORMAT)?);
         let mut history = Vec::new();
         while !reader.0.is_empty() {
@@ -75,21 +63,4 @@ pub fn load_history() -> Vec<Entry> {
         Some(history)
     };
     entries().unwrap_or_default()
-}
-
-pub fn forget_variables() {
-    let _ = librecalc_abi::store_delete(VARIABLES);
-}
-
-pub fn load_variables() -> Vec<(String, String)> {
-    let variables = || {
-        let data = load(VARIABLES)?;
-        let mut reader = Reader(data.get(1..).filter(|_| data[0] == FORMAT)?);
-        let mut variables = Vec::new();
-        while !reader.0.is_empty() {
-            variables.push((reader.text()?, reader.text()?));
-        }
-        Some(variables)
-    };
-    variables().unwrap_or_default()
 }

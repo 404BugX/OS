@@ -4,7 +4,7 @@ LibreCalc is an experimental, independent operating system project for the
 NumWorks N0120 calculator.
 
 ## Installation
-You need an exploit like [Wirehax](https://github.com/NumCrack/Wirehax) or [Librehax](https://librehax.andrei1010.dev/) to unlock the stock bootloader and overwrite it with LibreCalc.
+You need an exploit like [Wirehax](https://github.com/NumCrack/Wirehax), [Slothax](https://slothax.andrei1010.dev) or [Librehax](https://librehax.andrei1010.dev/) to unlock the stock bootloader and overwrite it with LibreCalc.
 
 If you want to install LibreCalc using SWD, check https://blog.ayabusa.dev/2025/11/07/lets-create-an-os-for-the-numworks-a-different-approach-part-2/
 
@@ -18,10 +18,7 @@ If you want to install LibreCalc using SWD, check https://blog.ayabusa.dev/2025/
 - Rustup
 - GNU Make
 - Python 3
-- `arm-none-eabi-gcc`, for the computer algebra system ([Eigenmath](vendor/eigenmath/README.md), in C)
-
-Rustup reads `rust-toolchain.toml` and installs the pinned compiler, formatter,
-linter, editor engine, and Cortex-M target.
+- GNU ARM Embedded Toolchain (arm-none-eabi)
 
 ## Build
 
@@ -43,50 +40,6 @@ Build only the bootloader with `make bootloader`, or builtin apps + the kernel w
 Use `build/librecalc-bootloader.dfu` to update the bootloader and call table together
 while keeping the external firmware.
 
-## USB example
-
-Open **USB echo** from the launcher. It echoes binary packets, including empty
-packets, and shows the number of packets and bytes queued back to the host.
-It keeps an unsent packet when USB is busy and retries on the next UI frame.
-
-With PyUSB installed on a computer that has permission to access the device:
-
-```python
-import usb.core
-
-device = usb.core.find(idVendor=0x0483, idProduct=0xA291)
-assert device is not None, "Calculator not connected"
-device.set_configuration()
-device.write(0x01, b"hello", timeout=2000)
-assert bytes(device.read(0x81, 64, timeout=2000)) == b"hello"
-```
-
-Apps use `librecalc_abi::usb_read` and `usb_write` with packets up to
-`USB_PACKET_SIZE` bytes. `EAGAIN` means retry later; `EPIPE` means unplugged.
-Pausing, closing or crashing the owning app disconnects and reconnects USB;
-the host must reopen the device. Command formats belong to the app and host.
-
-## Saved storage
-
-Apps can keep data across restarts with `librecalc_abi::store_read`, `store_write`,
-`store_delete`, `store_key` (to list keys) and `store_usage`. Each app sees only its own keys,
-which the kernel files under the app's name. Keys are 1 to 64 bytes and values up to 32 KiB.
-
-The data lives in the 1 MiB of external flash just below the settings (`STORAGE_START` in
-`hardware/src/mmio.rs`), so the firmware image can be at most 4 MiB − 1 MiB − 64 KiB.
-Flashing `librecalc.dfu` or `librecalc-ext.dfu` with DFU only erases what it writes, so
-updates keep saved data.
-
-The kernel keeps the settings there too, as one record under a reserved name no app can have.
-On the first boot after an update it copies them from the old settings log, then erases that log.
-
-The storage format is in `kernel/store`: a log of records with CRCs in two banks, built so
-that a power cut loses at most the write it interrupted. Its tests simulate flash and cut the
-power at random points:
-
-```sh
-cargo test -p librecalc-store --target x86_64-unknown-linux-gnu
-```
 
 ## License
 
@@ -98,9 +51,8 @@ The LibreCalc Project is not affiliated with, or endorsed by NumWorks SAS.
 ## Shared variables and clipboard
 
 The variables `Ans` and `A` to `Z` belong to every app: `graphite_ui::shared::{variable,
-set_variable, variables}` read and write them, as text in the calculation app's syntax. They are
-kept with `shared_read`, `shared_write`, `shared_delete` and `shared_key`, which work like the
-`store_*` calls on keys all apps share.
+set_variable, variables}` read and write them, as text in the calculation app's syntax, under the
+store keys `var/<name>`.
 
 The clipboard (`clipboard_read`, `clipboard_write`, at most `CLIPBOARD_SIZE` bytes) lives in RAM
 until the calculator restarts. In every app, SHIFT + x,n,t copies and SHIFT + toolbox pastes:

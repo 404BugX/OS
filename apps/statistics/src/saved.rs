@@ -5,7 +5,7 @@
 use crate::analysis::Model;
 use alloc::{vec, vec::Vec};
 
-const KEY: &[u8] = b"series";
+const KEY: &[u8] = b"statistics/series";
 const FORMAT: u8 = 1;
 
 pub type Series = Vec<[f64; 2]>;
@@ -19,14 +19,11 @@ pub fn save(series: &[Series; 3], models: &[Model; 3]) {
             out.extend_from_slice(&value.to_le_bytes());
         }
     }
-    let _ = librecalc_abi::store_write(KEY, &out);
+    let _ = librecalc_abi::store_set(KEY, &out);
 }
 
 pub fn load() -> Option<([Series; 3], [Model; 3])> {
-    let mut data = vec![0; 8192];
-    let length = librecalc_abi::store_read(KEY, &mut data).ok()? as usize;
-    data.truncate(length);
-    let mut rest = data.strip_prefix(&[FORMAT])?;
+    let mut rest = librecalc_abi::store_get(KEY).ok()?.strip_prefix(&[FORMAT])?;
     let mut take = |count: usize| {
         let (head, tail) = rest.split_at_checked(count)?;
         rest = tail;
