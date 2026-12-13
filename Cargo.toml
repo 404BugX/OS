@@ -13,6 +13,7 @@ members = [
     "apps/sequences",
     "apps/statistics",
     "apps/probability",
+    "apps/python",
     "bootloader",
     "hardware",
     "kernel",

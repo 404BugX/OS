@@ -123,6 +123,7 @@ pub struct Ui {
     now: u64,
     animating: bool,
     repaint_at: u64,
+    stale: bool,
     color: u16,
     pub focus: usize,
     pub(crate) focusables: usize,
@@ -343,7 +344,12 @@ pub fn run(mut app: impl FnMut(&mut Ui)) -> u32 {
                 slide(&ui.commands, from);
                 ui.held = librecalc_abi::wait_event(ui.held, 0).unwrap_or(ui.held);
             }
-            None => render(&ui.commands, &previous),
+            None => {
+                if core::mem::take(&mut ui.stale) {
+                    previous.clear();
+                }
+                render(&ui.commands, &previous)
+            }
         }
         core::mem::swap(&mut previous, &mut ui.commands);
 
@@ -525,6 +531,11 @@ impl Ui {
         }
         self.motion += 1;
         self.motions[self.motion - 1].value(to, self.now, milliseconds, &mut self.animating)
+    }
+
+    /// Redraws the whole screen in the next frame, for an app that drew on it directly.
+    pub fn repaint_all(&mut self) {
+        self.stale = true;
     }
 
     /// Requests a redraw after the given delay, without blocking input.

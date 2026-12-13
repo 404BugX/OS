@@ -633,6 +633,38 @@
     "back": "Terug",
     "type": "Soort"
   },
+  "python": {
+    "toolbox": "Gereedschapskist",
+    "toolbox_categories": [
+      "Tekens",
+      "Opdrachten",
+      "Waarden en logica",
+      "Functies",
+      "Modules",
+      "kandinsky (tekenen)",
+      "ion en time",
+      "random",
+      "turtle",
+      "matplotlib.pyplot",
+      "numpy"
+    ],
+    "new_script": "Nieuw script",
+    "shell": "Python-console",
+    "run": "Uitvoeren",
+    "edit": "Bewerken",
+    "rename": "Hernoemen",
+    "delete": "Verwijderen",
+    "delete_title": "{file} verwijderen?",
+    "delete_message": "Het script kan niet worden hersteld.",
+    "cancel": "Annuleren",
+    "name_title": "Naam van het script",
+    "name_hint": "Letters, cijfers en _, bijvoorbeeld snake",
+    "invalid_name": "Gebruik letters, cijfers en _, niet beginnend met een cijfer",
+    "name_taken": "Er is al een script met deze naam",
+    "storage_full": "Niet genoeg opslag om het script te bewaren",
+    "script_too_large": "Het script is groter dan 32 KiB",
+    "no_memory": "Niet genoeg geheugen om Python te starten"
+  },
   "apps": {
     "home": "Start",
     "calculation": "Rekenen",
@@ -645,6 +677,7 @@
     "sequences": "Rijen",
     "statistics": "Statistiek",
     "solver": "Oplosser",
+    "python": "Python",
     "probability": "Kansen"
   }
 }

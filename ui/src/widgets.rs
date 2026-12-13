@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-use crate::{Align, Font, Icon, Response, Theme, Ui};
+use crate::{Align, Font, Icon, Response, Theme, Ui, text_size};
 use alloc::string::String;
 use n0120_hardware::keyboard::{InputMode, Key};
 
@@ -320,12 +320,19 @@ impl Ui {
 
     pub fn menu(&mut self, title: &str, items: &[&str]) -> Change<Option<usize>> {
         let (secondary, mut picked) = (self.theme.secondary, None);
+        const SHOWN: usize = 5;
+        const GAP: i16 = 8;
+        let item_height = text_size("A", Font::Body).height + 16;
+        let shown = items.len().min(SHOWN) as i16;
         let back = self.panel(Align::End, |ui| {
             ui.text(title).font(Font::SmallStrong).color(secondary);
-            for (index, item) in items.iter().enumerate() {
-                ui.item(|ui| _ = ui.text(item))
-                    .on_click(|| picked = Some(Some(index)));
-            }
+            let list = ui.column().scroll().gap(GAP).height(shown * item_height + (shown - 1).max(0) * GAP);
+            list.show(|ui| {
+                for (index, item) in items.iter().enumerate() {
+                    ui.item(|ui| _ = ui.text(item))
+                        .on_click(|| picked = Some(Some(index)));
+                }
+            });
         });
         Change(picked.or(back.then_some(None)))
     }

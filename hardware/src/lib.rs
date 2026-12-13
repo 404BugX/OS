@@ -23,7 +23,7 @@ pub use battery::{battery_is_charging, battery_percentage, battery_voltage, init
 pub use console::Console;
 #[cfg(target_os = "none")]
 pub use crash::panic;
-pub use display::{Display, Rect, fill_rect, push_rect, wait_for_vblank};
+pub use display::{Display, Rect, fill_rect, pull_rect, push_rect, wait_for_vblank};
 pub use flash::{
     TRAMPOLINE, Trampoline, erase_internal_flash,
     pcb_revision, program_internal_flash, restore_pcb_revision,

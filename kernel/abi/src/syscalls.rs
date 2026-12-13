@@ -12,7 +12,7 @@ macro_rules! syscall_definitions {
                 copy(env!("CARGO_PKG_VERSION"), buffer)
             }
             0x01 => fn abi_version(buffer: &mut [u8]) -> &str {
-                copy("1.1.0", buffer)
+                copy("1.2.0", buffer)
             }
             0x02 => fn reset() -> () {
                 n0120_hardware::reset()
@@ -60,6 +60,9 @@ macro_rules! syscall_definitions {
             }
             0x21 => fn display_fill_rect(rect: Rect, color: u32) -> () {
                 n0120_hardware::fill_rect(rect, color as u16).then_some(()).ok_or(Error::EINVAL)
+            }
+            0x23 => fn display_pull_rect(rect: Rect, pixels: &mut [u16]) -> () {
+                n0120_hardware::pull_rect(rect, pixels).then_some(()).ok_or(Error::EINVAL)
             }
             0x22 => fn display_wait_for_vblank() -> () {
                 n0120_hardware::wait_for_vblank().then_some(()).ok_or(Error::ETIMEDOUT)

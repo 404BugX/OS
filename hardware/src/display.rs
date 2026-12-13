@@ -139,6 +139,42 @@ pub fn push_rect(rect: Rect, pixels: impl ExactSizeIterator<Item = u16>) -> bool
     true
 }
 
+pub fn pull_rect(rect: Rect, pixels: &mut [u16]) -> bool {
+    let fits = |start: i16, length: i16, screen: u32| {
+        start >= 0 && length >= 0 && (i32::from(start) + i32::from(length)) as u32 <= screen
+    };
+    let screen = DISPLAY_AREA.size;
+    if !fits(rect.x, rect.width, screen.width)
+        || !fits(rect.y, rect.height, screen.height)
+        || rect.width as usize * rect.height as usize != pixels.len()
+    {
+        return false;
+    }
+    if pixels.is_empty() {
+        return true;
+    }
+    for (command, first, last) in [
+        (0x2A, rect.x, rect.x + rect.width - 1),
+        (0x2B, rect.y, rect.y + rect.height - 1),
+    ] {
+        let (first, last) = ((first as u16).to_be_bytes(), (last as u16).to_be_bytes());
+        Display::write(command, &[first[0], first[1], last[0], last[1]]);
+    }
+    // The panel reads back 18-bit pixels: a byte per component, in the top bits, two per read.
+    Display::write(0x3A, &[0x66]);
+    Display::write_command(0x2E);
+    let read = || unsafe { read_volatile(0x6002_0000 as *const u16) };
+    let _dummy = read();
+    let mut components = core::iter::repeat_with(read).flat_map(u16::to_be_bytes).map(u16::from);
+    for pixel in pixels {
+        let mut next = || components.next().unwrap_or(0);
+        let (red, green, blue) = (next(), next(), next());
+        *pixel = (red & 0xF8) << 8 | (green & 0xFC) << 3 | blue >> 3;
+    }
+    Display::write(0x3A, &[0x55]);
+    true
+}
+
 /// Fills `rect` with `color`. False if `rect` isn't all on the screen.
 pub fn fill_rect(rect: Rect, color: u16) -> bool {
     let pixels = rect.width.max(0) as usize * rect.height.max(0) as usize;

@@ -99,6 +99,22 @@ To turn a faulting PC into a source line, run `addr2line -fe <elf> <pc>` with
 `arm-none-eabi-addr2line` or `llvm-addr2line`. `--gdb-serve` also works for
 one-off inspection with `-batch -ex ...`.
 
+**Sending scripts to the Python app** (USB/IP, no USB driver needed): `--usbip-serve`
+serves the calculator's USB device over TCP, and `tools/lcpy.py` speaks USB/IP to it. The
+`N120_USBIP_*` variables press keys after boot (here: open the Python app) and save the LCD
+every second. Run the server in the background and stop it by its process id when done:
+
+```sh
+N120_USBIP_KEYBOARD=revised N120_USBIP_KEYS="4 7 7 3 3 3 3 3 4 7 7" N120_USBIP_SNAPSHOT=/tmp/lcd.png \
+  timeout 300 $E --usbip-serve build/librecalc.dfu /tmp/ext.bin 3240 &
+echo $! > /tmp/usbip.pid
+python3 tools/lcpy.py --emulator push snake.py   # also: list, pull NAME, delete NAME, run NAME|FILE
+kill "$(cat /tmp/usbip.pid)"
+```
+
+The app answers while its script list or shell is shown. The protocol is described in
+`apps/python/src/transfer.rs`.
+
 **GUI** (only if a display is available and the user asks for it): `make run`. In
 **Tools → Project**, set **Keyboard** to **Revised**; otherwise the keys do
 nothing. F12 saves a screenshot.

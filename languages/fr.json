@@ -633,6 +633,38 @@
     "back": "Retour",
     "type": "Type"
   },
+  "python": {
+    "toolbox": "Boîte à outils",
+    "toolbox_categories": [
+      "Caractères",
+      "Instructions",
+      "Valeurs et logique",
+      "Fonctions",
+      "Modules",
+      "kandinsky (dessin)",
+      "ion et time",
+      "random",
+      "turtle",
+      "matplotlib.pyplot",
+      "numpy"
+    ],
+    "new_script": "Nouveau script",
+    "shell": "Console Python",
+    "run": "Exécuter",
+    "edit": "Modifier",
+    "rename": "Renommer",
+    "delete": "Supprimer",
+    "delete_title": "Supprimer {file} ?",
+    "delete_message": "Le script ne pourra pas être récupéré.",
+    "cancel": "Annuler",
+    "name_title": "Nom du script",
+    "name_hint": "Lettres, chiffres et _, par exemple snake",
+    "invalid_name": "Lettres, chiffres et _, sans commencer par un chiffre",
+    "name_taken": "Un script porte déjà ce nom",
+    "storage_full": "Pas assez de stockage pour enregistrer le script",
+    "script_too_large": "Le script dépasse 32 Kio",
+    "no_memory": "Pas assez de mémoire pour lancer Python"
+  },
   "apps": {
     "home": "Accueil",
     "calculation": "Calcul",
@@ -645,6 +677,7 @@
     "sequences": "Suites",
     "statistics": "Statistiques",
     "solver": "Équations",
+    "python": "Python",
     "probability": "Probabilités"
   }
 }

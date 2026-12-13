@@ -1,0 +1,18 @@
+[package]
+name = "librecalc-python"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only AND MIT"
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+n0120-hardware.workspace = true
+librecalc-i18n.workspace = true
+graphite-ui = { path = "../../ui" }
+librecalc-abi = { path = "../../kernel/abi" }
+libm = "0.2"
+
+[build-dependencies]
+cc = "1.11"
