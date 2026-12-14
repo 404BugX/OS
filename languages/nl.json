@@ -555,7 +555,8 @@
     "degrees": [
       "Graad 2",
       "Graad 3",
-      "Graad 4"
+      "Graad 4",
+      "Graad 5"
     ],
     "unknowns": "Onbekenden",
     "sizes": [
@@ -566,6 +567,7 @@
     "solutions": "Oplossingen",
     "discriminant": "Discriminant",
     "exact": "Exact",
+    "factored": "Ontbonden",
     "multiplicity": [
       "",
       "",

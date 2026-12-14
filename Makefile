@@ -19,7 +19,7 @@ SHARED_EXPORTS := librecalc_ui_draw librecalc_ui_text_size librecalc_ui_key_text
 	librecalc_cas_set_angle_mode librecalc_cas_eval librecalc_cas_assign librecalc_cas_from_eigenmath librecalc_cas_has_variables
 LAST_APPS := units settings usb
 TEST_PACKAGES := librecalc-numeric librecalc-eigenmath librecalc-math librecalc-i18n librecalc-abi \
-	graphite-ui graphite-plot librecalc-probability librecalc-statistics
+	graphite-ui graphite-plot librecalc-probability librecalc-statistics librecalc-solver
 APPS := home $(filter-out home $(LAST_APPS),$(sort $(notdir $(wildcard apps/*)))) $(LAST_APPS)
 
 .PHONY: all bootloader kernel test clean

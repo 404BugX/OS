@@ -7,7 +7,6 @@ publish = false
 
 [lib]
 crate-type = ["staticlib"]
-test = false
 bench = false
 
 [dependencies]
@@ -16,5 +15,7 @@ librecalc-i18n.workspace = true
 graphite-ui.workspace = true
 graphite-plot.workspace = true
 librecalc-numeric.workspace = true
+librecalc-eigenmath = { path = "../../math/eigenmath" }
+librecalc-math = { path = "../../math" }
 librecalc-abi.workspace = true
 libm = "0.2"

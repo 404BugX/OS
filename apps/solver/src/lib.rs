@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
-#![no_std]
+#![cfg_attr(not(test), no_std)]
 
 extern crate alloc;
 
 mod algebra;
+mod exact;
 mod saved;
 
 use algebra::{System, complex_text};
@@ -23,12 +24,13 @@ librecalc_abi::app!(
 const SHOWN: usize = 10;
 const KEPT: usize = 15;
 const LIMIT: usize = 100;
-const LETTERS: [&str; 5] = ["a", "b", "c", "d", "e"];
+const LETTERS: [&str; 6] = ["a", "b", "c", "d", "e", "f"];
 const UNKNOWNS: [&str; 3] = ["x", "y", "z"];
-const TEMPLATES: [&str; 3] = [
+const TEMPLATES: [&str; 4] = [
     "ax^2+bx+c = 0",
     "ax^3+bx^2+cx+d = 0",
     "ax^4+bx^3+cx^2+dx+e = 0",
+    "ax^5+bx^4+cx^3+dx^2+ex+f = 0",
 ];
 const GRAPH: (i16, i16) = (300, 90);
 
@@ -86,7 +88,7 @@ struct App {
     screen: Screen,
     input: Screen,
     degree: usize,
-    coefficients: [String; 5],
+    coefficients: [String; 6],
     size: usize,
     grid: [[String; 4]; 3],
     equation: String,
@@ -97,8 +99,12 @@ struct App {
     notice: Option<(&'static str, usize)>,
 }
 
+fn angle_setting() -> u32 {
+    librecalc_abi::setting(librecalc_abi::setting::ANGLE_UNIT).unwrap_or(0)
+}
+
 fn angle() -> Angle {
-    Angle::from_setting(librecalc_abi::setting(librecalc_abi::setting::ANGLE_UNIT).unwrap_or(0))
+    Angle::from_setting(angle_setting())
 }
 
 fn variable(name: &str) -> Option<f64> {
@@ -151,7 +157,7 @@ impl App {
             notice: None,
         };
         if let Some((degree, texts)) = saved::load(POLYNOMIAL) {
-            app.degree = (degree as usize).clamp(2, 4);
+            app.degree = (degree as usize).clamp(2, 5);
             for (field, text) in app.coefficients.iter_mut().zip(texts) {
                 *field = text;
             }
@@ -236,7 +242,7 @@ impl App {
         }
         c.reverse();
         let names = s.list("solver.multiplicity");
-        let mut rows: Vec<Row> = algebra::polynomial_roots(&c)
+        let rows: Vec<Row> = algebra::polynomial_roots(&c)
             .into_iter()
             .enumerate()
             .map(|(index, (z, count))| Row {
@@ -248,6 +254,8 @@ impl App {
                 ans: Some(complex_text(z, KEPT)),
             })
             .collect();
+        let distinct = rows.len();
+        let mut rows = rows;
         if let [k, b, a] = c[..] {
             let delta = b * b - 4.0 * a * k;
             rows.push(Row {
@@ -255,13 +263,23 @@ impl App {
                 value: format(delta, SHOWN),
                 ans: Some(format(delta, KEPT)),
             });
-            if let Some(exact) = algebra::quadratic_exact(a, b, k) {
-                rows.push(Row {
-                    label: s.t("solver.exact").into(),
-                    value: exact,
-                    ans: None,
-                });
-            }
+        }
+        let texts: Vec<&str> = self.coefficients[..=self.degree]
+            .iter()
+            .map(String::as_str)
+            .collect();
+        exact::prepare(angle_setting(), &["x"]);
+        let exact = match exact::polynomial(&texts, distinct) {
+            Some(exact::Polynomial::Roots(roots)) => Some(("solver.exact", roots)),
+            Some(exact::Polynomial::Factored(factors)) => Some(("solver.factored", factors)),
+            None => None,
+        };
+        if let Some((label, value)) = exact {
+            rows.push(Row {
+                label: s.t(label).into(),
+                value,
+                ans: None,
+            });
         }
         Outcome {
             rows,
@@ -285,8 +303,8 @@ impl App {
             matrix.push(values);
         }
         match algebra::linear_system(&matrix, &rhs) {
-            System::Unique(x) => Outcome {
-                rows: x
+            System::Unique(x) => {
+                let mut rows: Vec<Row> = x
                     .into_iter()
                     .zip(UNKNOWNS)
                     .map(|(value, name)| Row {
@@ -294,9 +312,30 @@ impl App {
                         value: format(value, SHOWN),
                         ans: Some(format(value, KEPT)),
                     })
-                    .collect(),
-                ..Outcome::default()
-            },
+                    .collect();
+                let texts: Vec<Vec<&str>> = self.grid[..n]
+                    .iter()
+                    .map(|fields| {
+                        fields[..n]
+                            .iter()
+                            .chain([&fields[3]])
+                            .map(String::as_str)
+                            .collect()
+                    })
+                    .collect();
+                exact::prepare(angle_setting(), &UNKNOWNS[..n]);
+                if let Some(value) = exact::linear(&texts, &UNKNOWNS[..n]) {
+                    rows.push(Row {
+                        label: s.t("solver.exact").into(),
+                        value,
+                        ans: None,
+                    });
+                }
+                Outcome {
+                    rows,
+                    ..Outcome::default()
+                }
+            }
             System::None => Outcome::message(s.t("solver.no_solution").into()),
             System::Infinite => Outcome::message(s.t("solver.infinite").into()),
         }

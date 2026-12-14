@@ -555,7 +555,8 @@
     "degrees": [
       "Degré 2",
       "Degré 3",
-      "Degré 4"
+      "Degré 4",
+      "Degré 5"
     ],
     "unknowns": "Inconnues",
     "sizes": [
@@ -566,6 +567,7 @@
     "solutions": "Solutions",
     "discriminant": "Discriminant",
     "exact": "Exacte",
+    "factored": "Factorisé",
     "multiplicity": [
       "",
       "",
