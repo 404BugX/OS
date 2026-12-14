@@ -7,7 +7,7 @@ use core::sync::atomic::{AtomicU8, Ordering};
 use librecalc_math::{AngleMode, MathErr};
 
 use crate::syntax::from_eigenmath;
-use crate::{factor, syntax};
+use crate::{factor, limit, syntax};
 
 #[cfg(target_os = "none")]
 unsafe extern "C" {
@@ -45,7 +45,7 @@ static STACK: core::sync::atomic::AtomicPtr<u8> =
 
 #[cfg(target_os = "none")]
 /// Runs Eigenmath code, returning what it printed.
-fn run(code: &str) -> Result<String, MathErr> {
+pub(crate) fn run(code: &str) -> Result<String, MathErr> {
     let mut stack = STACK.load(Ordering::Relaxed);
     if stack.is_null() {
         stack =
@@ -77,7 +77,7 @@ fn run(code: &str) -> Result<String, MathErr> {
 /// On the host, Eigenmath's C isn't built (port.c is ARM-only): every evaluation fails, so
 /// that host tests stick to the Rust parts.
 #[cfg(not(target_os = "none"))]
-fn run(_code: &str) -> Result<String, MathErr> {
+pub(crate) fn run(_code: &str) -> Result<String, MathErr> {
     Err(MathErr::DomainError)
 }
 
@@ -103,16 +103,18 @@ fn error_kind(message: &str) -> MathErr {
 /// Evaluates `input`, written in Calcul's syntax, and writes the exact result in Calcul's
 /// notation to `out`.
 pub fn eval(input: &str, out: &mut [u8]) -> Result<usize, MathErr> {
+    let angle = match ANGLE.load(Ordering::Relaxed) {
+        1 => AngleMode::Deg,
+        2 => AngleMode::Grad,
+        _ => AngleMode::Rad,
+    };
     let result = if let Some(factors) = syntax::factor_integer(input) {
         factors
     } else if let Some((polynomial, x)) = syntax::factor_call(input)? {
         factor_polynomial(&polynomial, &x)?
+    } else if let Some(limit) = syntax::limit_call(input, angle)? {
+        limit::evaluate(&limit, angle)?
     } else {
-        let angle = match ANGLE.load(Ordering::Relaxed) {
-            1 => AngleMode::Deg,
-            2 => AngleMode::Grad,
-            _ => AngleMode::Rad,
-        };
         let request = syntax::to_eigenmath(input, angle)?;
         let mut result = Err(MathErr::DomainError); // nothing to show: solve() found no root
         for attempt in core::iter::once(request.expression).chain(request.fallbacks) {

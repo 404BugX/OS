@@ -71,6 +71,7 @@ fn main() -> ! {
 
     initialize_keyboard();
     if Key::Six.is_pressed(read_keyboard()) {
+        Led::new().set_color(Rgb565::BLUE);
         dfu::recovery();
         // Recovery is a backup feature in case if initialization of the hardware fails
         // You can still unbrick your unit by holding 6 at boot, if any code past this point fails.

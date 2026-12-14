@@ -45,7 +45,9 @@
         "Somme ∑(f, n, a, b)",
         "Produit ∏(f, n, a, b)",
         "Dérivée n-ième derivn(f, x, n)",
-        "Tangente en a : tangent(f, x, a)"
+        "Tangente en a : tangent(f, x, a)",
+        "Limite lim(f, x, a)",
+        "Limite en l'infini lim(f, x, inf)"
       ],
       [
         "Module |z| : abs(z)",
@@ -83,7 +85,10 @@
         "Système solve(éq1, éq2, x, y)",
         "Même dénominateur rationalize()",
         "Numérateur numerator(f)",
-        "Dénominateur denominator(f)"
+        "Dénominateur denominator(f)",
+        "Racines approchées nroots(p, x)",
+        "Substituer subst(f, x, a)",
+        "Valeur approchée float(expr)"
       ],
       [
         "Matrice 2x2 [[a,b],[c,d]]",
@@ -95,7 +100,9 @@
         "Produit matriciel dot(A, B)",
         "Produit vectoriel cross(u, v)",
         "Trace trace(M)",
-        "Comatrice transposée adj(M)"
+        "Comatrice transposée adj(M)",
+        "Matrice identité unit(n)",
+        "Valeurs propres eigenval(M)"
       ]
     ],
     "errors": [

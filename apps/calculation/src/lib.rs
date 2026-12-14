@@ -34,6 +34,8 @@ const TOOLBOX: [&[&str]; 6] = [
         "prod(,n,,)",
         "derivn(,x,)",
         "tangent(,x,)",
+        "lim(,x,)",
+        "lim(,x,inf)",
     ],
     &[
         "abs()", "arg()", "Re()", "Im()", "conj()", "polar()", "rect()",
@@ -53,6 +55,9 @@ const TOOLBOX: [&[&str]; 6] = [
         "rationalize()",
         "numerator()",
         "denominator()",
+        "nroots(,x)",
+        "subst(,x,)",
+        "float()",
     ],
     &[
         "[[,],[,]]",
@@ -65,6 +70,8 @@ const TOOLBOX: [&[&str]; 6] = [
         "cross(,)",
         "trace()",
         "adj()",
+        "unit()",
+        "eigenval()",
     ],
 ];
 

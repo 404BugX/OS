@@ -14,7 +14,7 @@ use embedded_graphics::{
 
 use crate::{
     AXI_SRAM, Console, DTCM, Display, EXTERNAL_FLASH_END, EXTERNAL_FLASH_START, INTERNAL_FLASH_END,
-    INTERNAL_FLASH_START,
+    INTERNAL_FLASH_START, Led,
 };
 
 const BODY: Rectangle = Rectangle::new(Point::new(0, 19), Size::new(320, 221));
@@ -117,6 +117,8 @@ fn scan_stack(sp: u32) -> ([u32; TRACE_ADDRESSES], usize) {
 }
 
 fn crash_display() -> Display {
+    // Before the LCD: a crash before Display::new would otherwise leave only a black screen.
+    Led::new().set_color(Rgb565::MAGENTA);
     // Execution cannot resume, so the crash path can reuse the LCD MMIO.
     let mut display = Display;
     let _ = display.clear(Rgb565::BLACK);

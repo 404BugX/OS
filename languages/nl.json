@@ -45,7 +45,9 @@
         "Som ∑(f, n, a, b)",
         "Product ∏(f, n, a, b)",
         "n-de afgeleide derivn(f, x, n)",
-        "Raaklijn in a: tangent(f, x, a)"
+        "Raaklijn in a: tangent(f, x, a)",
+        "Limiet lim(f, x, a)",
+        "Limiet naar oneindig lim(f, x, inf)"
       ],
       [
         "Modulus |z|: abs(z)",
@@ -83,7 +85,10 @@
         "Stelsel solve(vgl1, vgl2, x, y)",
         "Gelijknamig maken rationalize()",
         "Teller numerator(f)",
-        "Noemer denominator(f)"
+        "Noemer denominator(f)",
+        "Numerieke nulpunten nroots(p, x)",
+        "Substitueren subst(f, x, a)",
+        "Decimale waarde float(expr)"
       ],
       [
         "2x2-matrix [[a,b],[c,d]]",
@@ -95,7 +100,9 @@
         "Matrixproduct dot(A, B)",
         "Uitproduct cross(u, v)",
         "Spoor trace(M)",
-        "Geadjugeerde adj(M)"
+        "Geadjugeerde adj(M)",
+        "Eenheidsmatrix unit(n)",
+        "Eigenwaarden eigenval(M)"
       ]
     ],
     "errors": [

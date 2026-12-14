@@ -171,8 +171,11 @@ impl Translator {
     }
 
     fn call(&mut self, name: &str, raw: &[&str]) -> Result<String, MathErr> {
-        if name == "solve" {
-            return self.solve(raw);
+        match name {
+            "solve" | "roots" => return self.solve(raw),
+            "eigenval" | "eigenvals" => return self.eigenvalues(raw),
+            "nroots" => self.list = true,
+            _ => {}
         }
         let args = raw
             .iter()
@@ -207,6 +210,7 @@ impl Translator {
             ("log", 2) => format!("(log({}) / log({}))", a(0), a(1)),
             ("logb", 2) => format!("(log({}) / log({}))", a(1), a(0)),
             ("root", 2) => format!("(({})^(1 / ({})))", a(1), a(0)),
+            ("subst" | "substitute", 3) => format!("eval({},{},{})", a(0), a(1), a(2)),
             ("ceil", 1) => format!("ceiling({})", a(0)),
             ("re" | "Re", 1) => format!("real({})", a(0)),
             ("im" | "Im", 1) => format!("imag({})", a(0)),
@@ -235,12 +239,14 @@ impl Translator {
                 "sinh" | "cosh" | "tanh" | "exp" | "sqrt" | "abs" | "arg" | "conj" | "floor"
                 | "simplify" | "rationalize" | "float" | "det" | "inv" | "transpose" | "numerator"
                 | "denominator" | "erf" | "erfc" | "tgamma" | "lgamma" | "polar" | "rect" | "mag"
-                | "real" | "imag" | "sgn" | "ceiling" | "binomial" | "adj",
+                | "real" | "imag" | "sgn" | "ceiling" | "binomial" | "adj" | "unit",
                 1,
             )
-            | ("mod" | "binomial" | "cross", 2)
+            | ("mod" | "binomial" | "cross" | "zero", 2)
+            | ("minor", 3)
+            | ("dim", 1..=2)
             | ("dot", 2..)
-            | ("d" | "integral" | "roots" | "nroots", 1..=2)
+            | ("d" | "integral" | "nroots", 1..=2)
             | ("taylor", 3..=4)
             | ("defint", 4..) => format!("{name}({})", args.join(",")),
             _ => return Err(MathErr::UndefinedSymbol),
@@ -252,7 +258,6 @@ impl Translator {
         if raw.len() >= 4 {
             return self.system(raw);
         }
-        self.list = true;
         let (equation, variable) = match raw {
             [equation] => (*equation, "x"),
             [equation, variable] => (*equation, variable.trim()),
@@ -262,8 +267,20 @@ impl Translator {
             return Err(MathErr::Syntax);
         }
         let polynomial = self.equation(equation)?;
+        Ok(self.roots(&polynomial, variable))
+    }
+
+    fn eigenvalues(&mut self, raw: &[&str]) -> Result<String, MathErr> {
+        let [matrix] = raw else {
+            return Err(MathErr::InvalidArgCount);
+        };
+        let m = self.expression(matrix)?;
+        Ok(self.roots(&format!("det(({m}) - lceig unit(dim({m})))"), "lceig"))
+    }
+
+    fn roots(&mut self, polynomial: &str, x: &str) -> String {
+        self.list = true;
         let p = format!("({polynomial})");
-        let x = variable;
         // The quadratic formula, for irrational and complex roots. `test` gives nil (no output)
         // when p isn't of degree 2.
         self.fallbacks.push(format!(
@@ -275,7 +292,7 @@ impl Translator {
              ((-lcsolveb - lcsolved) / (2 lcsolvea), (-lcsolveb + lcsolved) / (2 lcsolvea)), nil)"
         ));
         self.fallbacks.push(format!("nroots({p},{x})"));
-        Ok(format!("roots({p},{x})"))
+        format!("roots({p},{x})")
     }
 
     /// `a = b` as `(a) - (b)`, which is 0 at a solution.
@@ -547,6 +564,57 @@ fn matching_close(text: &str) -> Option<usize> {
         }
     }
     None
+}
+
+pub enum Point {
+    Finite { eigenmath: String, calcul: String },
+    Infinity { negative: bool },
+}
+
+pub struct Limit {
+    pub function: String,
+    pub calcul: String, // f as typed, for the numeric engine
+    pub variable: String,
+    pub point: Point,
+}
+
+pub fn limit_call(input: &str, angle: AngleMode) -> Result<Option<Limit>, MathErr> {
+    let Some(call) = input.trim().strip_prefix("lim") else {
+        return Ok(None);
+    };
+    if !call.starts_with('(') {
+        return Ok(None);
+    }
+    let (args, rest) = split_call(call)?;
+    if !rest.trim().is_empty() {
+        return Ok(None);
+    }
+    let [function, variable, point] = args.as_slice() else {
+        return Err(MathErr::InvalidArgCount);
+    };
+    let variable = variable.trim();
+    if !is_variable(variable) {
+        return Err(MathErr::Syntax);
+    }
+    let point = point.trim();
+    let (negative, magnitude) = match point.strip_prefix(['-', '−']) {
+        Some(rest) => (true, rest.trim()),
+        None => (false, point.strip_prefix('+').unwrap_or(point).trim()),
+    };
+    let point = if ["inf", "infinity", "oo", "∞"].contains(&magnitude) {
+        Point::Infinity { negative }
+    } else {
+        Point::Finite {
+            eigenmath: to_eigenmath(point, angle)?.expression,
+            calcul: point.to_string(),
+        }
+    };
+    Ok(Some(Limit {
+        function: to_eigenmath(function, angle)?.expression,
+        calcul: function.trim().to_string(),
+        variable: variable.to_string(),
+        point,
+    }))
 }
 
 /// factor(p) or factor(p, x), at the top level, for a polynomial: `p` in Eigenmath's syntax,

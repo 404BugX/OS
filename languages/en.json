@@ -45,7 +45,9 @@
         "Sum ∑(f, n, a, b)",
         "Product ∏(f, n, a, b)",
         "nth derivative derivn(f, x, n)",
-        "Tangent at a: tangent(f, x, a)"
+        "Tangent at a: tangent(f, x, a)",
+        "Limit lim(f, x, a)",
+        "Limit at infinity lim(f, x, inf)"
       ],
       [
         "Modulus |z|: abs(z)",
@@ -83,7 +85,10 @@
         "System solve(eq1, eq2, x, y)",
         "Common denominator rationalize()",
         "Numerator numerator(f)",
-        "Denominator denominator(f)"
+        "Denominator denominator(f)",
+        "Numeric roots nroots(p, x)",
+        "Substitute subst(f, x, a)",
+        "Decimal value float(expr)"
       ],
       [
         "2x2 matrix [[a,b],[c,d]]",
@@ -95,7 +100,9 @@
         "Matrix product dot(A, B)",
         "Cross product cross(u, v)",
         "Trace trace(M)",
-        "Adjugate adj(M)"
+        "Adjugate adj(M)",
+        "Identity matrix unit(n)",
+        "Eigenvalues eigenval(M)"
       ]
     ],
     "errors": [

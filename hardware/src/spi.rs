@@ -10,6 +10,15 @@ use crate::mcu::{
 use crate::{EXTERNAL_FLASH_END, EXTERNAL_FLASH_START};
 
 const COMMAND_TIMEOUT: usize = 1_000_000;
+const FLASH_PINS: [(usize, u32, u32, u32); 7] = [
+    (GPIOB, 2, 9, 2),
+    (GPIOB, 10, 9, 2),
+    (GPIOB, 12, 12, 2),
+    (GPIOB, 13, 4, 2),
+    (GPIOD, 12, 9, 2),
+    (GPIOD, 13, 9, 2),
+    (GPIOJ, 15, 15, 3),
+];
 
 pub fn initialize_spi() -> Result<(), &'static str> {
     let rcc = unsafe { &*stm32h725::RCC::ptr() };
@@ -33,15 +42,7 @@ pub fn initialize_spi() -> Result<(), &'static str> {
         delay_us(10_000); // AT25SF641B power-up time before write commands
     }
 
-    for (port, pin, alternate_function, speed) in [
-        (GPIOB, 2, 9, 2),
-        (GPIOB, 10, 9, 2),
-        (GPIOB, 12, 12, 2),
-        (GPIOB, 13, 4, 2),
-        (GPIOD, 12, 9, 2),
-        (GPIOD, 13, 9, 2),
-        (GPIOJ, 15, 15, 3),
-    ] {
+    for (port, pin, alternate_function, speed) in FLASH_PINS {
         set_field(port, 0x00, pin * 2, 2, 2);
         set_field(port, 0x08, pin * 2, 2, speed);
         set_alternate_function(port, pin, alternate_function);
@@ -54,9 +55,10 @@ pub fn initialize_spi() -> Result<(), &'static str> {
         .write(|w| unsafe { w.devsize().bits(22).csht().bits(5) });
     ospi.dcr2().write(|w| unsafe { w.prescaler().bits(1) });
     ospi.cr().write(|w| w.en().enabled());
-    write_command(0xFF, None, &[], 0x0000_0001)?;
-    write_command(0xAB, None, &[], 0x0000_0001)?;
-    delay_us(3);
+    if wake_flash().is_err() {
+        power_cycle_flash();
+        wake_flash()?;
+    }
 
     let status2 = read_byte_command(0x35)?;
     if status2 & 2 == 0 {
@@ -210,21 +212,61 @@ fn write_command(
     wait_controller_idle()
 }
 
-fn read_byte_command(instruction: u8) -> Result<u8, &'static str> {
+fn read_command(instruction: u8, data: &mut [u8]) -> Result<(), &'static str> {
     let ospi = unsafe { &*stm32h725::OCTOSPI1::ptr() };
     ospi.fcr().write(|w| unsafe { w.bits(0x1F) });
     ospi.cr()
         .write(|w| w.en().enabled().fmode().indirect_read());
-    ospi.dlr().write(|w| unsafe { w.bits(0) });
+    ospi.dlr()
+        .write(|w| unsafe { w.bits(data.len().saturating_sub(1) as u32) });
     ospi.tcr().write(|w| unsafe { w.bits(0) });
     ospi.ccr()
         .write(|w| w.imode().single_line().dmode().single_line());
     ospi.ir().write(|w| unsafe { w.bits(instruction as u32) });
     wait_transfer()?;
-    let value = unsafe { read_volatile(ospi.dr().as_ptr().cast::<u8>()) };
+    for byte in data {
+        *byte = unsafe { read_volatile(ospi.dr().as_ptr().cast::<u8>()) };
+    }
     ospi.fcr().write(|w| unsafe { w.bits(0x1F) });
-    wait_controller_idle()?;
-    Ok(value)
+    wait_controller_idle()
+}
+
+fn read_byte_command(instruction: u8) -> Result<u8, &'static str> {
+    let mut value = [0];
+    read_command(instruction, &mut value)?;
+    Ok(value[0])
+}
+
+// The flash has no reset line, so a pin reset leaves it in whatever mode or operation it was in.
+fn wake_flash() -> Result<(), &'static str> {
+    write_command(0xFF, None, &[], 0x0000_0001)?;
+    write_command(0xAB, None, &[], 0x0000_0001)?;
+    delay_us(3);
+    write_command(0x66, None, &[], 0x0000_0001)?;
+    write_command(0x99, None, &[], 0x0000_0001)?;
+    delay_us(1_000);
+    let mut id = [0; 3];
+    read_command(0x9F, &mut id)?;
+    if id == [0; 3] || id == [0xFF; 3] {
+        return Err("external flash not responding");
+    }
+    wait_flash_ready::<true>()
+}
+
+// A pin reset only floats PB11, so the flash can brown out without a clean power-on reset. Its
+// I/Os are driven low too: high levels on them would keep it supplied.
+fn power_cycle_flash() {
+    unsafe { write_volatile((GPIOB + 0x18) as *mut u32, 1 << (11 + 16)) };
+    for (port, pin, _, _) in FLASH_PINS {
+        unsafe { write_volatile((port + 0x18) as *mut u32, 1 << (pin + 16)) };
+        set_field(port, 0x00, pin * 2, 2, 1);
+    }
+    delay_us(100_000);
+    for (port, pin, _, _) in FLASH_PINS {
+        set_field(port, 0x00, pin * 2, 2, 2);
+    }
+    unsafe { write_volatile((GPIOB + 0x18) as *mut u32, 1 << 11) };
+    delay_us(10_000);
 }
 
 fn wait_flash_ready<const BOOTLOADER: bool>() -> Result<(), &'static str> {

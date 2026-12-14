@@ -15,6 +15,8 @@ mod factor;
 #[cfg(all(target_os = "none", feature = "shared-library"))]
 mod libc;
 #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
+mod limit;
+#[cfg(any(not(target_os = "none"), feature = "shared-library"))]
 mod syntax;
 
 macro_rules! library {
