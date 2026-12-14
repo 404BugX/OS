@@ -60,6 +60,7 @@ python3 tools/lcnwa.py delete Game
 
 The calculator asks where to put the app, offering slot A first unless `--slot-b` is given,
 and warns before an install erases a firmware in slot B. It also asks before deleting an app.
+To delete an app on the calculator itself, select its tile in Home and press Backspace.
 `lcnwa.py` talks to the calculator like `tools/lcpy.py`: it needs pyusb and libusb, or the
 emulator's USB/IP server with `--emulator`.
 

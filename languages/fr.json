@@ -23,6 +23,9 @@
     "installing": "Installation de {app}",
     "delete_title": "Supprimer {app} ?",
     "delete_why": "Un ordinateur a demandé de supprimer cette app.",
+    "delete_lost": "Elle ne pourra être restaurée qu'en la réinstallant.",
+    "deleting": "Suppression de {app}",
+    "preparing": "Préparation de {app}",
     "delete": "Supprimer",
     "cancel": "Annuler"
   },

@@ -23,6 +23,9 @@
     "installing": "Installing {app}",
     "delete_title": "Delete {app}?",
     "delete_why": "A computer asked to delete this app.",
+    "delete_lost": "It can only be restored by installing it again.",
+    "deleting": "Deleting {app}",
+    "preparing": "Preparing to install {app}",
     "delete": "Delete",
     "cancel": "Cancel"
   },

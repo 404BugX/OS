@@ -14,3 +14,4 @@ bench = false
 librecalc-i18n.workspace = true
 graphite-ui.workspace = true
 librecalc-abi.workspace = true
+n0120-hardware.workspace = true

@@ -12,7 +12,7 @@ macro_rules! syscall_definitions {
                 copy(env!("CARGO_PKG_VERSION"), buffer)
             }
             0x01 => fn abi_version(buffer: &mut [u8]) -> &str {
-                copy("2.1.0", buffer)
+                copy("2.2.0", buffer)
             }
             0x02 => fn reset() -> () {
                 n0120_hardware::reset()
@@ -71,6 +71,12 @@ macro_rules! syscall_definitions {
                     return Err(Error::EACCES);
                 }
                 crate::external_apps::delete(address)
+            }
+            0x1E => fn external_app_erase() -> u32 {
+                if !crate::process::is_boot_app(owner) {
+                    return Err(Error::EACCES);
+                }
+                Ok(crate::external_apps::erase_next())
             }
             0x13 => fn pid() -> u32 {
                 Ok(owner)

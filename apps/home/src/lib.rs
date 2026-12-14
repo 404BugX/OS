@@ -11,7 +11,8 @@ mod install;
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
-use graphite_ui::{Align, Font, Icon, Ui, color::*};
+use graphite_ui::{Align, Font, Icon, Response, Ui, color::*};
+use n0120_hardware::keyboard::Key;
 use install::{APP_HEADER, Channel, Request};
 use librecalc_abi::{AppHeader, ExternalAppHeader};
 
@@ -23,6 +24,7 @@ librecalc_abi::app!(
 
 const LOW_BATTERY: u32 = 10;
 const EXTERNAL_APP_COLOR: u16 = 0x632C;
+const BLOCK: u32 = 64 * 1024;
 
 fn main() -> u32 {
     let mut headers = [0; 64];
@@ -72,6 +74,7 @@ fn main() -> u32 {
                             prompt = Prompt::Delete {
                                 address,
                                 name: app.name().into(),
+                                usb: true,
                             }
                         }
                         None => channel.answer(install::NOT_FOUND, &[]),
@@ -94,7 +97,7 @@ fn main() -> u32 {
                     let (color, icon) =
                         ((icon >> 16) as u16, Icon::ALL.get(icon as usize & 0xFFFF));
                     let icon = *icon.unwrap_or(&Icon::CircleDashed);
-                    if tile(ui, surface, Glyph::Icon(color, icon), lang.t(app.name())) {
+                    if tile(ui, surface, Glyph::Icon(color, icon), lang.t(app.name())).clicked {
                         let _ = ui.launch(app.address());
                     }
                 }
@@ -103,8 +106,15 @@ fn main() -> u32 {
                         Some(image) => Glyph::Image(image),
                         None => Glyph::Icon(EXTERNAL_APP_COLOR, Icon::CircleDashed),
                     };
-                    if tile(ui, surface, glyph, app.name()) {
+                    let response = tile(ui, surface, glyph, app.name());
+                    if response.clicked {
                         let _ = ui.launch(app.address());
+                    } else if response.focused && ui.take(Key::Backspace) {
+                        prompt = Prompt::Delete {
+                            address: app.address(),
+                            name: app.name().into(),
+                            usb: false,
+                        };
                     }
                 }
             });
@@ -117,7 +127,7 @@ enum Glyph {
     Image(&'static [u8]),
 }
 
-fn tile(ui: &mut Ui, surface: u16, glyph: Glyph, name: &str) -> bool {
+fn tile(ui: &mut Ui, surface: u16, glyph: Glyph, name: &str) -> Response {
     let tile = ui.column().focusable().background(surface).radius(14);
     let response = tile.padding(0, 12).gap(8).align(Align::Center).show(|ui| {
         match glyph {
@@ -137,7 +147,7 @@ fn tile(ui: &mut Ui, surface: u16, glyph: Glyph, name: &str) -> bool {
         }
         ui.text(name).font(Font::BodyStrong);
     });
-    response.clicked
+    response
 }
 
 fn external_apps() -> Vec<&'static ExternalAppHeader> {
@@ -165,7 +175,20 @@ enum Prompt {
     Delete {
         address: u32,
         name: String,
+        usb: bool,
     },
+    Erasing {
+        title: String,
+        left: u32,
+        total: u32,
+        shown: bool,
+        then: Erased,
+    },
+}
+
+enum Erased {
+    Install(install::Progress, u32),
+    Delete { usb: bool },
 }
 
 fn install_prompt(
@@ -244,7 +267,7 @@ fn show_prompt(
                         });
                     }
                     (region, Some(_)) => {
-                        next = Some(start(channel, region, core::mem::take(name), header))
+                        next = Some(start(lang, channel, region, core::mem::take(name), header))
                     }
                 },
                 Some(None) => {
@@ -265,7 +288,7 @@ fn show_prompt(
                 .dialog(&title, why, &[lang.t("home.cancel"), lang.t("home.erase")])
                 .0
             {
-                Some(1) => next = Some(start(channel, 1, core::mem::take(name), header)),
+                Some(1) => next = Some(start(lang, channel, 1, core::mem::take(name), header)),
                 Some(_) => {
                     channel.answer(install::CANCELLED, &[]);
                     next = Some(Prompt::None);
@@ -273,32 +296,80 @@ fn show_prompt(
                 None => {}
             }
         }
-        Prompt::Delete { address, name } => {
+        Prompt::Delete { address, name, usb } => {
             let title = lang.t("home.delete_title").replace("{app}", name);
+            let why = lang.t(if *usb {
+                "home.delete_why"
+            } else {
+                "home.delete_lost"
+            });
+            let usb = *usb;
+            let answer = |channel: &mut Channel, status, payload: &[u8]| {
+                if usb {
+                    channel.answer(status, payload)
+                }
+            };
             match ui
-                .dialog(
-                    &title,
-                    lang.t("home.delete_why"),
-                    &[lang.t("home.cancel"), lang.t("home.delete")],
-                )
+                .dialog(&title, why, &[lang.t("home.cancel"), lang.t("home.delete")])
                 .0
             {
                 Some(1) => {
+                    let size = external
+                        .iter()
+                        .find(|app| app.address() == *address)
+                        .map_or(0, |app| app.size);
+                    next = Some(Prompt::None);
                     match librecalc_abi::external_app_delete(*address) {
-                        Ok(()) => channel.answer(install::OK, &[]),
-                        Err(librecalc_abi::Error::EBUSY) => channel.answer(install::BUSY, &[]),
+                        Ok(()) => {
+                            next = Some(Prompt::Erasing {
+                                title: lang.t("home.deleting").replace("{app}", name),
+                                left: size.div_ceil(BLOCK),
+                                total: size.div_ceil(BLOCK),
+                                shown: false,
+                                then: Erased::Delete { usb },
+                            })
+                        }
+                        Err(librecalc_abi::Error::EBUSY) => answer(channel, install::BUSY, &[]),
                         Err(error) => {
-                            channel.answer(install::FAILED, format!("{error:?}").as_bytes())
+                            answer(channel, install::FAILED, format!("{error:?}").as_bytes())
                         }
                     }
-                    *external = external_apps();
-                    next = Some(Prompt::None);
                 }
                 Some(_) => {
-                    channel.answer(install::CANCELLED, &[]);
+                    answer(channel, install::CANCELLED, &[]);
                     next = Some(Prompt::None);
                 }
                 None => {}
+            }
+        }
+        Prompt::Erasing {
+            title,
+            left,
+            total,
+            shown,
+            then,
+        } => {
+            let percent = u64::from(*total - *left) * 100 / u64::from((*total).max(1));
+            ui.dialog(title, &format!("{percent}%"), &[]);
+            ui.repaint_after(0);
+            // Erases after this frame showed the progress, as a block erase blocks the screen.
+            if core::mem::replace(shown, true) {
+                *left = librecalc_abi::external_app_erase().unwrap_or(0);
+            }
+            if *left == 0 && *shown {
+                match core::mem::replace(then, Erased::Delete { usb: false }) {
+                    Erased::Install(progress, address) => {
+                        channel.answer(install::OK, &address.to_le_bytes());
+                        channel.progress = Some(progress);
+                    }
+                    Erased::Delete { usb } => {
+                        if usb {
+                            channel.answer(install::OK, &[]);
+                        }
+                        *external = external_apps();
+                    }
+                }
+                next = Some(Prompt::None);
             }
         }
     }
@@ -318,16 +389,30 @@ fn show_prompt(
     }
 }
 
-fn start(channel: &mut Channel, region: u32, name: String, header: &[u8; APP_HEADER]) -> Prompt {
+fn start(
+    lang: Lang,
+    channel: &mut Channel,
+    region: u32,
+    name: String,
+    header: &[u8; APP_HEADER],
+) -> Prompt {
     match librecalc_abi::external_app_install(region, header) {
         Ok(address) => {
             let size = u32::from_le_bytes(header[24..28].try_into().unwrap());
-            channel.answer(install::OK, &address.to_le_bytes());
-            channel.progress = Some(install::Progress {
-                name,
-                written: APP_HEADER as u32,
-                size,
-            });
+            return Prompt::Erasing {
+                title: lang.t("home.preparing").replace("{app}", &name),
+                left: size.div_ceil(BLOCK),
+                total: size.div_ceil(BLOCK),
+                shown: false,
+                then: Erased::Install(
+                    install::Progress {
+                        name,
+                        written: APP_HEADER as u32,
+                        size,
+                    },
+                    address,
+                ),
+            };
         }
         Err(librecalc_abi::Error::ENOSPC) => channel.answer(install::NO_SPACE, &[]),
         Err(error) => channel.answer(install::FAILED, format!("{error:?}").as_bytes()),

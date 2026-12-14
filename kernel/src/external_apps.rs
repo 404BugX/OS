@@ -26,6 +26,7 @@ struct Install {
 }
 
 static INSTALL: Mutex<Cell<Option<Install>>> = Mutex::new(Cell::new(None));
+static ERASE: Mutex<Cell<Range<u32>>> = Mutex::new(Cell::new(0..0));
 
 pub fn regions() -> [Range<u32>; 2] {
     let firmware_end = &raw const __apps_end as u32;
@@ -71,6 +72,7 @@ pub fn space(region: u32) -> Result<u32, Error> {
 }
 
 pub fn begin(owner: u32, region: u32, header: &[u8]) -> Result<u32, Error> {
+    finish_erase();
     let region = regions().get(region as usize).ok_or(Error::EINVAL)?.clone();
     let header: [u8; HEADER] = header.try_into().map_err(|_| Error::EINVAL)?;
     let app: ExternalAppHeader = unsafe { core::ptr::read_unaligned(header.as_ptr().cast()) };
@@ -86,13 +88,8 @@ pub fn begin(owner: u32, region: u32, header: &[u8]) -> Result<u32, Error> {
         .find(|gap| gap.len() as u32 >= app.size)
         .ok_or(Error::ENOSPC)?;
     cortex_m::interrupt::free(|cs| INSTALL.borrow(cs).set(None));
-    if region.start == SLOT_B_START && slot_b_firmware().is_some() {
-        flash::erase_block(SLOT_B_START);
-    }
     let address = gap.start;
-    for block in (address..address + app.size).step_by(NWA_SECTOR as usize) {
-        flash::erase_block(block);
-    }
+    queue_erase(address, app.size);
     let install = Install {
         owner,
         address,
@@ -106,6 +103,7 @@ pub fn begin(owner: u32, region: u32, header: &[u8]) -> Result<u32, Error> {
 
 pub fn write(owner: u32, data: &[u8]) -> Result<(), Error> {
     let mut install = session(owner)?;
+    finish_erase();
     let end = install
         .written
         .checked_add(data.len() as u32)
@@ -124,6 +122,7 @@ pub fn write(owner: u32, data: &[u8]) -> Result<(), Error> {
 pub fn finish(owner: u32) -> Result<u32, Error> {
     let install = session(owner)?;
     cortex_m::interrupt::free(|cs| INSTALL.borrow(cs).set(None));
+    finish_erase();
     if install.written != install.size {
         return Err(Error::EINVAL);
     }
@@ -142,14 +141,34 @@ pub fn finish(owner: u32) -> Result<u32, Error> {
 }
 
 pub fn delete(address: u32) -> Result<(), Error> {
+    finish_erase();
     let app = find(address).ok_or(Error::EINVAL)?;
     if crate::process::uses(address) {
         return Err(Error::EBUSY);
     }
-    for block in (address..address + app.size).step_by(NWA_SECTOR as usize) {
-        flash::erase_block(block);
-    }
+    queue_erase(address, app.size);
     Ok(())
+}
+
+pub fn erase_next() -> u32 {
+    let blocks = cortex_m::interrupt::free(|cs| ERASE.borrow(cs).take());
+    if blocks.is_empty() {
+        return 0;
+    }
+    flash::erase_block(blocks.start);
+    let rest = blocks.start + NWA_SECTOR..blocks.end;
+    let left = rest.len() as u32 / NWA_SECTOR;
+    cortex_m::interrupt::free(|cs| ERASE.borrow(cs).set(rest));
+    left
+}
+
+fn queue_erase(address: u32, size: u32) {
+    let end = address + size.next_multiple_of(NWA_SECTOR);
+    cortex_m::interrupt::free(|cs| ERASE.borrow(cs).set(address..end));
+}
+
+fn finish_erase() {
+    while erase_next() > 0 {}
 }
 
 fn session(owner: u32) -> Result<Install, Error> {

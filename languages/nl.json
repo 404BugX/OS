@@ -23,6 +23,9 @@
     "installing": "{app} installeren",
     "delete_title": "{app} verwijderen?",
     "delete_why": "Een computer vroeg om deze app te verwijderen.",
+    "delete_lost": "Je kunt deze app alleen herstellen door hem opnieuw te installeren.",
+    "deleting": "{app} verwijderen",
+    "preparing": "{app} voorbereiden",
     "delete": "Verwijderen",
     "cancel": "Annuleren"
   },

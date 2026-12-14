@@ -336,6 +336,7 @@ fn main() -> u32 {
             });
         });
 
+        let opened = menu;
         match menu {
             Menu::None => {}
             Menu::Toolbox => ui
@@ -353,6 +354,9 @@ fn main() -> u32 {
                 )
                 .on_change(|picked| {
                     menu = Menu::None;
+                    if picked.is_none() {
+                        menu = Menu::Toolbox;
+                    }
                     if let Some(snippet) = picked.map(|item| TOOLBOX[index][item]) {
                         input.type_str(snippet);
                         for _ in snippet
@@ -374,6 +378,11 @@ fn main() -> u32 {
                         }
                     });
             }
+        }
+        match (opened, menu) {
+            (Menu::Toolbox, Menu::Category(_)) => ui.set_focus(0),
+            (Menu::Category(index), Menu::Toolbox) => ui.set_focus(history.len() + 1 + index),
+            _ => {}
         }
         // Typing deselects the history row.
         if input.text() != before {

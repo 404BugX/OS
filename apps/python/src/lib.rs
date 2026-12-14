@@ -131,6 +131,7 @@ fn main() -> u32 {
     let mut popup = Popup::None;
     let mut shell = Shell::default();
     let mut files = scripts::list();
+    let mut toolbox_focus = 0;
 
     graphite_ui::run(|ui| {
         let theme = ui.theme;
@@ -347,6 +348,7 @@ fn main() -> u32 {
                         popup = picked.map_or(Popup::None, Popup::Category);
                     });
                 if picked_category {
+                    toolbox_focus = ui.focus;
                     ui.set_focus(0);
                 }
             }
@@ -358,10 +360,17 @@ fn main() -> u32 {
                 ui.menu(s.list("python.toolbox_categories")[index], &labels)
                     .on_change(|picked| {
                         popup = Popup::None;
-                        if let (Some(item), Some(target)) = (picked, target.as_mut()) {
-                            target.insert(keys::TOOLBOX[index][item]);
+                        match (picked, target.as_mut()) {
+                            (None, _) => popup = Popup::Toolbox,
+                            (Some(item), Some(target)) => {
+                                target.insert(keys::TOOLBOX[index][item])
+                            }
+                            _ => {}
                         }
                     });
+                if matches!(popup, Popup::Toolbox) {
+                    ui.set_focus(toolbox_focus);
+                }
             }
         }
 
