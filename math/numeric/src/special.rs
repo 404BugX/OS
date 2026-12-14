@@ -250,7 +250,11 @@ mod tests {
         let t = 1.0 - 0.5 * beta_inc(2.5, 0.5, 5.0 / 9.0);
         assert!(close(t, 0.949_030_260_585_070_6, 1e-11));
         // χ² CDF at 3.84 with 1 degree of freedom.
-        assert!(close(gamma_p(0.5, 3.84 / 2.0), 0.949_956_478_751_294_9, 1e-11));
+        assert!(close(
+            gamma_p(0.5, 3.84 / 2.0),
+            0.949_956_478_751_294_9,
+            1e-11
+        ));
         assert!(close(gamma_p(3.0, 10.0), 0.997_230_604_284_488_3, 1e-11));
         assert!(close(ln_gamma(10.0), 12.801_827_480_081_469, 1e-12));
         assert!(close(factorial(5.0), 120.0, 1e-15));

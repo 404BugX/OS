@@ -31,7 +31,11 @@ struct Screen {
 }
 
 pub fn set_brightness(level: u32) {
-    let level = if level == 0 { 8 } else { level.min(Backlight::MAX_LEVEL.into()) as u8 };
+    let level = if level == 0 {
+        8
+    } else {
+        level.min(Backlight::MAX_LEVEL.into()) as u8
+    };
     cortex_m::interrupt::free(|cs| {
         let mut screen = SCREEN.borrow(cs).borrow_mut();
         match screen.as_mut() {
@@ -61,9 +65,7 @@ fn auto_off() -> Option<u64> {
     Some(minutes * 60_000_000)
 }
 
-/// Dims and darkens the screen when idle, and lights it up again when a key is down. Returns
-/// when it next has to change, and whether `key_held` lit up a dark screen: that press only
-/// wakes the calculator.
+/// Dims and darkens the screen when idle, and lights it up again when a key is down.
 pub fn screen_deadline(key_held: bool) -> (u64, bool) {
     let now = micros();
     let powered = n0120_hardware::usb_powered();
@@ -138,9 +140,11 @@ pub fn wait_event(owner: u32, next: &mut Option<usize>, previous: u64, timeout_u
             return keys;
         }
         cortex_m::interrupt::free(|_| {
-            // An OTG interrupt may have updated the computer bit since update_keys.
             if crate::usb::computer() == Key::Computer.is_pressed(keys) {
-                wait_for_key_or_deadline(end.min(screen_deadline).min(crate::power::next_check()), raw != 0);
+                wait_for_key_or_deadline(
+                    end.min(screen_deadline).min(crate::power::next_check()),
+                    raw != 0,
+                );
             }
         });
     }

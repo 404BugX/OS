@@ -30,9 +30,22 @@ pub fn start() {
     ACTIVE.with(|active| *active = true);
     crate::turtle::forget();
     let background = console::COLORS.with(|colors| colors.background);
-    let _ = librecalc_abi::display_fill_rect(Rect { x: 0, y: 0, width: 320, height: TOP as i16 }, background.into());
     let _ = librecalc_abi::display_fill_rect(
-        Rect { x: 0, y: TOP as i16, width: WIDTH as i16, height: HEIGHT as i16 },
+        Rect {
+            x: 0,
+            y: 0,
+            width: 320,
+            height: TOP as i16,
+        },
+        background.into(),
+    );
+    let _ = librecalc_abi::display_fill_rect(
+        Rect {
+            x: 0,
+            y: TOP as i16,
+            width: WIDTH as i16,
+            height: HEIGHT as i16,
+        },
         WHITE.into(),
     );
 }
@@ -45,7 +58,6 @@ pub fn finish() {
     stop();
 }
 
-// For when something else took the screen: the next drawing clears it again.
 pub fn stop() {
     ACTIVE.with(|active| *active = false);
     crate::turtle::forget();
@@ -58,12 +70,20 @@ pub fn clear() {
 
 fn clip(x: i32, y: i32, width: i32, height: i32) -> Option<(i32, i32, i32, i32)> {
     let (left, top) = (x.max(0), y.max(0));
-    let (right, bottom) = (x.saturating_add(width).min(WIDTH), y.saturating_add(height).min(HEIGHT));
+    let (right, bottom) = (
+        x.saturating_add(width).min(WIDTH),
+        y.saturating_add(height).min(HEIGHT),
+    );
     (left < right && top < bottom).then_some((left, top, right - left, bottom - top))
 }
 
 fn screen(x: i32, y: i32, width: i32, height: i32) -> Rect {
-    Rect { x: x as i16, y: (y + TOP) as i16, width: width as i16, height: height as i16 }
+    Rect {
+        x: x as i16,
+        y: (y + TOP) as i16,
+        width: width as i16,
+        height: height as i16,
+    }
 }
 
 pub fn fill_rect(x: i32, y: i32, width: i32, height: i32, color: u16) {
@@ -73,8 +93,6 @@ pub fn fill_rect(x: i32, y: i32, width: i32, height: i32, color: u16) {
     }
 }
 
-// Copies the part of the rectangle inside the area between the screen and `pixels`, which
-// holds the whole rectangle row by row.
 fn transfer(x: i32, y: i32, width: i32, height: i32, pixels: &mut [u16], push: bool) {
     let Some((left, top, clipped_width, clipped_height)) = clip(x, y, width, height) else {
         return;
@@ -120,13 +138,21 @@ pub fn draw_text(text: &str, x: i32, y: i32, color: u16, font: Font) {
     let area = screen(left, top, width, height);
     let mut pixels: Vec<u16> = vec![0; (width * height) as usize];
     let _ = librecalc_abi::display_pull_rect(area, &mut pixels);
-    let rect = Rect { x: x as i16, y: (y + TOP) as i16, ..size };
-    let commands = [Command { rect, clip: area, color, shape: Shape::Text(text.into(), font) }];
+    let rect = Rect {
+        x: x as i16,
+        y: (y + TOP) as i16,
+        ..size
+    };
+    let commands = [Command {
+        rect,
+        clip: area,
+        color,
+        shape: Shape::Text(text.into(), font),
+    }];
     graphite_ui::draw(&commands, &mut pixels, area);
     let _ = librecalc_abi::display_push_rect(area, &pixels);
 }
 
-// What the screen shows there, drawing or not, like Epsilon. Outside the area, black.
 pub fn get_pixel(x: i32, y: i32) -> u16 {
     let mut pixel = [0];
     if clip(x, y, 1, 1).is_some() {
@@ -135,7 +161,7 @@ pub fn get_pixel(x: i32, y: i32) -> u16 {
     pixel[0]
 }
 
-// Handles `\n`, `\t` and `\r` like Epsilon.
+// Handles `\n`, `\t` and `\r`.
 pub fn draw_string(text: &str, x: i32, y: i32, color: u16, background: u16) {
     start();
     let (mut column, mut row) = (x, y);
@@ -161,7 +187,15 @@ fn draw_run(text: &[char], x: i32, y: i32, color: u16, background: u16) {
         return;
     };
     let area = screen(left, top, width, height);
-    let mut commands = vec![Command { rect: area, clip: area, color: background, shape: Shape::Fill { radius: 0, alpha: 255 } }];
+    let mut commands = vec![Command {
+        rect: area,
+        clip: area,
+        color: background,
+        shape: Shape::Fill {
+            radius: 0,
+            alpha: 255,
+        },
+    }];
     let line_height = graphite_ui::text_size("A", Font::Body).height;
     let mut buffer = [0; 4];
     for (index, &character) in text.iter().enumerate() {
@@ -172,7 +206,12 @@ fn draw_run(text: &[char], x: i32, y: i32, color: u16, background: u16) {
             y: (y + TOP) as i16 + (CHAR_HEIGHT as i16 - line_height) / 2,
             ..size
         };
-        commands.push(Command { rect, clip: area, color, shape: Shape::Text(glyph.into(), Font::Body) });
+        commands.push(Command {
+            rect,
+            clip: area,
+            color,
+            shape: Shape::Text(glyph.into(), Font::Body),
+        });
     }
     let mut pixels: Vec<u16> = vec![0; (width * height) as usize];
     graphite_ui::draw(&commands, &mut pixels, area);

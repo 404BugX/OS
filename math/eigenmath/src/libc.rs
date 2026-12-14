@@ -76,7 +76,12 @@ extern "C" fn scalbn(x: f64, n: i32) -> f64 {
 #[unsafe(no_mangle)]
 unsafe extern "C" fn atof(s: *const c_char) -> f64 {
     let bytes = unsafe { CStr::from_ptr(s) }.to_bytes();
-    let digits = |from: usize| from + bytes[from..].iter().take_while(|b| b.is_ascii_digit()).count();
+    let digits = |from: usize| {
+        from + bytes[from..]
+            .iter()
+            .take_while(|b| b.is_ascii_digit())
+            .count()
+    };
     let start = bytes.iter().take_while(|b| b.is_ascii_whitespace()).count();
     let mut end = digits(start + usize::from(matches!(bytes.get(start), Some(b'+' | b'-'))));
     if bytes.get(end) == Some(&b'.') {
@@ -117,7 +122,12 @@ pub fn format_g(value: f64, out: &mut String) {
     } else {
         out.push_str(mantissa);
         trim_fraction(out, start);
-        let _ = write!(out, "e{}{:02}", if exponent < 0 { '-' } else { '+' }, exponent.abs());
+        let _ = write!(
+            out,
+            "e{}{:02}",
+            if exponent < 0 { '-' } else { '+' },
+            exponent.abs()
+        );
     }
 }
 

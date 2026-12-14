@@ -11,17 +11,16 @@ const PADDING: (i16, i16) = (8, 4);
 const INDENT: &str = "    ";
 const KEYWORDS: [&str; 35] = [
     "False", "None", "True", "and", "as", "assert", "async", "await", "break", "class", "continue",
-    "def", "del", "elif", "else", "except", "finally", "for", "from", "global", "if", "import", "in",
-    "is", "lambda", "nonlocal", "not", "or", "pass", "raise", "return", "try", "while", "with", "yield",
+    "def", "del", "elif", "else", "except", "finally", "for", "from", "global", "if", "import",
+    "in", "is", "lambda", "nonlocal", "not", "or", "pass", "raise", "return", "try", "while",
+    "with", "yield",
 ];
 
 pub struct Editor {
     lines: Vec<String>,
     row: usize,
-    // A byte offset in the cursor's line.
     column: usize,
     top: usize,
-    // How far the view is scrolled to the right, in pixels.
     left: i16,
 }
 
@@ -32,7 +31,13 @@ fn width(text: &str) -> i16 {
 impl Editor {
     pub fn new(source: &str) -> Self {
         let lines = source.split('\n').map(String::from).collect();
-        Self { lines, row: 0, column: 0, top: 0, left: 0 }
+        Self {
+            lines,
+            row: 0,
+            column: 0,
+            top: 0,
+            left: 0,
+        }
     }
 
     pub fn text(&self) -> String {
@@ -83,7 +88,10 @@ impl Editor {
         let start = if before.bytes().all(|b| b == b' ') {
             column - (column - 1) % INDENT.len() - 1
         } else {
-            before.char_indices().next_back().map_or(0, |(index, _)| index)
+            before
+                .char_indices()
+                .next_back()
+                .map_or(0, |(index, _)| index)
         };
         self.line().replace_range(start..column, "");
         self.column = start;
@@ -116,7 +124,10 @@ impl Editor {
 
     pub fn vertical(&mut self, rows: isize) {
         let x = width(&self.lines[self.row][..self.column]);
-        let row = self.row.saturating_add_signed(rows).min(self.lines.len() - 1);
+        let row = self
+            .row
+            .saturating_add_signed(rows)
+            .min(self.lines.len() - 1);
         if row == self.row {
             self.column = if rows < 0 { 0 } else { self.lines[row].len() };
             return;
@@ -142,13 +153,21 @@ impl Editor {
 
     pub fn commands(&mut self, colors: Colors) -> Vec<Command> {
         let rows = Self::rows();
-        self.top = self.top.min(self.row).max((self.row + 1).saturating_sub(rows));
+        self.top = self
+            .top
+            .min(self.row)
+            .max((self.row + 1).saturating_sub(rows));
         let room = WIDTH - 2 * PADDING.0 - 2;
         let x = width(&self.lines[self.row][..self.column]);
         self.left = self.left.min(x).max(x - room);
 
         let height = crate::console::line_height();
-        let clip = Rect { x: 0, y: 0, width: WIDTH, height: HEIGHT };
+        let clip = Rect {
+            x: 0,
+            y: 0,
+            width: WIDTH,
+            height: HEIGHT,
+        };
         let mut commands = Vec::new();
         for (index, line) in self.lines.iter().enumerate().skip(self.top).take(rows) {
             let y = PADDING.1 + (index - self.top) as i16 * height;
@@ -175,10 +194,18 @@ impl Editor {
             if index == self.row {
                 let x = PADDING.0 - self.left + width(&line[..self.column]);
                 commands.push(Command {
-                    rect: Rect { x, y, width: 1, height },
+                    rect: Rect {
+                        x,
+                        y,
+                        width: 1,
+                        height,
+                    },
                     clip,
                     color: colors.accent,
-                    shape: Shape::Fill { radius: 0, alpha: 255 },
+                    shape: Shape::Fill {
+                        radius: 0,
+                        alpha: 255,
+                    },
                 });
             }
         }
@@ -205,11 +232,19 @@ fn tokens(line: &str) -> Vec<(&str, Token)> {
             let end = rest[1..].find(first).map_or(rest.len(), |end| end + 2);
             (end, Token::String)
         } else if first.is_ascii_alphabetic() || first == '_' {
-            let end = rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).unwrap_or(rest.len());
-            let kind = if KEYWORDS.contains(&&rest[..end]) { Token::Keyword } else { Token::Other };
+            let end = rest
+                .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+                .unwrap_or(rest.len());
+            let kind = if KEYWORDS.contains(&&rest[..end]) {
+                Token::Keyword
+            } else {
+                Token::Other
+            };
             (end, kind)
         } else if first.is_ascii_digit() {
-            let end = rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '.')).unwrap_or(rest.len());
+            let end = rest
+                .find(|c: char| !(c.is_ascii_alphanumeric() || c == '.'))
+                .unwrap_or(rest.len());
             (end, Token::Number)
         } else {
             let end = rest

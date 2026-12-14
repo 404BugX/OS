@@ -9,9 +9,9 @@ use embedded_graphics::{
 };
 use n0120_hardware::{
     Console, Display, EXTERNAL_FLASH_END, EXTERNAL_FLASH_START, INTERNAL_FLASH_END,
-    INTERNAL_FLASH_START, Key, STOCK_CPU_MHZ, UsbBus,
-    erase_external_flash, erase_internal_flash, initialize_spi, initialize_usb,
-    program_external_flash, program_internal_flash, read_keyboard, reset, serial_number,
+    INTERNAL_FLASH_START, Key, STOCK_CPU_MHZ, UsbBus, erase_external_flash, erase_internal_flash,
+    initialize_spi, initialize_usb, program_external_flash, program_internal_flash, read_keyboard,
+    reset, serial_number,
 };
 use usb_device::{
     bus::UsbBusAllocator,

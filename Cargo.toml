@@ -18,6 +18,7 @@ members = [
     "hardware",
     "kernel",
     "kernel/abi",
+    "kernel/eadk",
     "languages",
     "math",
     "math/eigenmath",

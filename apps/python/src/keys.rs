@@ -72,18 +72,33 @@ pub fn typed_raw(pressed: u64, keys: u64) -> Option<&'static str> {
         .find_map(|entry| text(entry.0, shift, alpha))
 }
 
-// The toolbox: for each category of `python.toolbox_categories`, what its items type. The
-// labels are the snippets themselves, except where `label` says otherwise.
 pub const TOOLBOX: [&[&str]; 11] = [
-    &["#", "'", "\"", ":", ";", "&", "|", "~", "@", "\\", "==", "!=", "<=", ">=", "+=", "-=", "    "],
     &[
-        "if ", "elif ", "else:", "for i in range(", "while ", "def ", "return ", "break", "continue", "pass",
-        "try:", "except:", "lambda ", "global ", "import ", "from ",
+        "#", "'", "\"", ":", ";", "&", "|", "~", "@", "\\", "==", "!=", "<=", ">=", "+=", "-=",
+        "    ",
+    ],
+    &[
+        "if ",
+        "elif ",
+        "else:",
+        "for i in range(",
+        "while ",
+        "def ",
+        "return ",
+        "break",
+        "continue",
+        "pass",
+        "try:",
+        "except:",
+        "lambda ",
+        "global ",
+        "import ",
+        "from ",
     ],
     &["True", "False", "None", "and ", "or ", "not ", "in ", "is "],
     &[
-        "print(", "input(", "len(", "range(", "int(", "float(", "str(", "abs(", "round(", "min(", "max(",
-        "sum(", "list(", "sorted(", ".append(",
+        "print(", "input(", "len(", "range(", "int(", "float(", "str(", "abs(", "round(", "min(",
+        "max(", "sum(", "list(", "sorted(", ".append(",
     ],
     &[
         "from math import *",
@@ -96,28 +111,93 @@ pub const TOOLBOX: [&[&str]; 11] = [
         "import matplotlib.pyplot as plt",
         "import numpy as np",
     ],
-    &["fill_rect(", "set_pixel(", "get_pixel(", "draw_string(", "color("],
     &[
-        "keydown(", "KEY_OK", "KEY_EXE", "KEY_LEFT", "KEY_RIGHT", "KEY_UP", "KEY_DOWN", "KEY_BACKSPACE",
-        "sleep(", "monotonic(",
-    ],
-    &["randint(", "random()", "choice(", "randrange(", "uniform(", "seed("],
-    &[
-        "forward(", "backward(", "right(", "left(", "goto(", "setheading(", "circle(", "speed(", "position()",
-        "heading()", "pendown()", "penup()", "pensize(", "color(", "colormode(", "showturtle()", "hideturtle()",
-        "write(", "reset()",
+        "fill_rect(",
+        "set_pixel(",
+        "get_pixel(",
+        "draw_string(",
+        "color(",
     ],
     &[
-        "plt.plot(", "plt.scatter(", "plt.bar(", "plt.hist(", "plt.arrow(", "plt.text(", "plt.axis(", "plt.grid(",
+        "keydown(",
+        "KEY_OK",
+        "KEY_EXE",
+        "KEY_LEFT",
+        "KEY_RIGHT",
+        "KEY_UP",
+        "KEY_DOWN",
+        "KEY_BACKSPACE",
+        "sleep(",
+        "monotonic(",
+    ],
+    &[
+        "randint(",
+        "random()",
+        "choice(",
+        "randrange(",
+        "uniform(",
+        "seed(",
+    ],
+    &[
+        "forward(",
+        "backward(",
+        "right(",
+        "left(",
+        "goto(",
+        "setheading(",
+        "circle(",
+        "speed(",
+        "position()",
+        "heading()",
+        "pendown()",
+        "penup()",
+        "pensize(",
+        "color(",
+        "colormode(",
+        "showturtle()",
+        "hideturtle()",
+        "write(",
+        "reset()",
+    ],
+    &[
+        "plt.plot(",
+        "plt.scatter(",
+        "plt.bar(",
+        "plt.hist(",
+        "plt.arrow(",
+        "plt.text(",
+        "plt.axis(",
+        "plt.grid(",
         "plt.show()",
     ],
     &[
-        "np.array(", "np.arange(", "np.linspace(", "np.zeros(", "np.ones(", "np.sum(", "np.mean(", "np.std(",
-        "np.min(", "np.max(", "np.sort(", "np.polyfit(", "np.polyval(", "np.dot(", "np.linalg.inv(",
-        "np.linalg.det(", "np.sin(", "np.cos(", "np.exp(", "np.sqrt(",
+        "np.array(",
+        "np.arange(",
+        "np.linspace(",
+        "np.zeros(",
+        "np.ones(",
+        "np.sum(",
+        "np.mean(",
+        "np.std(",
+        "np.min(",
+        "np.max(",
+        "np.sort(",
+        "np.polyfit(",
+        "np.polyval(",
+        "np.dot(",
+        "np.linalg.inv(",
+        "np.linalg.det(",
+        "np.sin(",
+        "np.cos(",
+        "np.exp(",
+        "np.sqrt(",
     ],
 ];
 
 pub fn label(snippet: &str) -> &str {
-    if snippet.trim().is_empty() { "tab (4 spaces)" } else { snippet }
+    if snippet.trim().is_empty() {
+        "tab (4 spaces)"
+    } else {
+        snippet
+    }
 }

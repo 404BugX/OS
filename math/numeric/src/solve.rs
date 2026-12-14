@@ -2,7 +2,13 @@
 
 use alloc::{vec, vec::Vec};
 
-pub fn roots(f: &mut dyn FnMut(f64) -> f64, a: f64, b: f64, samples: usize, limit: usize) -> Vec<f64> {
+pub fn roots(
+    f: &mut dyn FnMut(f64) -> f64,
+    a: f64,
+    b: f64,
+    samples: usize,
+    limit: usize,
+) -> Vec<f64> {
     let samples = samples.max(2);
     let step = (b - a) / samples as f64;
     let mut found = Vec::new();
@@ -158,9 +164,14 @@ pub fn linear_system(matrix: &[Vec<f64>], rhs: &[f64]) -> Option<Vec<f64>> {
         .zip(rhs)
         .map(|(row, &b)| row.iter().copied().chain([b]).collect())
         .collect();
-    let scale = a.iter().flatten().fold(0.0f64, |m, &v| m.max(libm::fabs(v))).max(1e-300);
+    let scale = a
+        .iter()
+        .flatten()
+        .fold(0.0f64, |m, &v| m.max(libm::fabs(v)))
+        .max(1e-300);
     for col in 0..n {
-        let pivot = (col..n).max_by(|&i, &j| libm::fabs(a[i][col]).total_cmp(&libm::fabs(a[j][col])))?;
+        let pivot =
+            (col..n).max_by(|&i, &j| libm::fabs(a[i][col]).total_cmp(&libm::fabs(a[j][col])))?;
         if libm::fabs(a[pivot][col]) <= 1e-12 * scale {
             return None;
         }
@@ -207,11 +218,23 @@ pub fn polynomial_roots(coefficients: &[f64]) -> Vec<f64> {
         }
         _ => {
             let eval = |x: f64| c.iter().rev().fold(0.0, |sum, &k| sum * x + k);
-            let derivative: Vec<f64> = c.iter().enumerate().skip(1).map(|(k, &v)| v * k as f64).collect();
+            let derivative: Vec<f64> = c
+                .iter()
+                .enumerate()
+                .skip(1)
+                .map(|(k, &v)| v * k as f64)
+                .collect();
             // Every real root is within the Cauchy bound.
-            let bound = 1.0 + c[..c.len() - 1].iter().fold(0.0f64, |m, &k| m.max(libm::fabs(k / c[c.len() - 1])));
+            let bound = 1.0
+                + c[..c.len() - 1]
+                    .iter()
+                    .fold(0.0f64, |m, &k| m.max(libm::fabs(k / c[c.len() - 1])));
             let mut points = vec![-bound];
-            points.extend(polynomial_roots(&derivative).into_iter().filter(|x| x.abs() < bound));
+            points.extend(
+                polynomial_roots(&derivative)
+                    .into_iter()
+                    .filter(|x| x.abs() < bound),
+            );
             points.push(bound);
             let mut roots = Vec::new();
             for pair in points.windows(2) {
@@ -247,7 +270,14 @@ mod tests {
         assert_eq!(r.len(), 2);
         assert!(close(r[0], -2f64.sqrt()) && close(r[1], 2f64.sqrt()));
         assert!(roots(&mut |x| 1.0 / x, -1.0, 1.0, 101, 10).is_empty());
-        let m = extrema(&mut |x| (x - 1.0) * (x - 1.0) + 3.0, -5.0, 5.0, 50, false, 5);
+        let m = extrema(
+            &mut |x| (x - 1.0) * (x - 1.0) + 3.0,
+            -5.0,
+            5.0,
+            50,
+            false,
+            5,
+        );
         assert!(m.len() == 1 && close(m[0].0, 1.0) && close(m[0].1, 3.0));
         let m = extrema(&mut |x: f64| x.sin(), 0.0, 6.0, 60, true, 5);
         assert!(m.len() == 1 && close(m[0].0, core::f64::consts::FRAC_PI_2));
@@ -256,7 +286,10 @@ mod tests {
     #[test]
     fn integrates() {
         assert!(close(integral(&mut |x| x * x, 0.0, 3.0), 9.0));
-        assert!(close(integral(&mut |x: f64| x.sin(), 0.0, core::f64::consts::PI), 2.0));
+        assert!(close(
+            integral(&mut |x: f64| x.sin(), 0.0, core::f64::consts::PI),
+            2.0
+        ));
         assert!(close(derivative(&mut |x| x * x * x, 2.0), 12.0));
     }
 

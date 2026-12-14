@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// turtle's pixels (vendor/micropython/port/turtle.c keeps its state): the lines it draws
-// and the turtle, whose shape is computed here so that it can face any direction.
 
 use crate::canvas;
 use crate::port::Global;
@@ -38,7 +36,6 @@ pub fn forget() {
     SHOWN.with(|shown| *shown = None);
 }
 
-// The turtle's color at (u, v), in pixels forward and to its left from its center.
 fn sprite(u: f64, v: f64) -> Option<u16> {
     let inside = |cu: f64, cv: f64, ru: f64, rv: f64| {
         let (du, dv) = ((u - cu) / ru, (v - cv) / rv);
@@ -54,7 +51,9 @@ fn sprite(u: f64, v: f64) -> Option<u16> {
     if inside(0.0, 0.0, 5.6, 4.7) {
         return Some(SHELL);
     }
-    let leg = [(3.6, 4.6), (3.6, -4.6), (-3.4, 4.4), (-3.4, -4.4)].iter().any(|&(cu, cv)| inside(cu, cv, 1.8, 1.8));
+    let leg = [(3.6, 4.6), (3.6, -4.6), (-3.4, 4.4), (-3.4, -4.4)]
+        .iter()
+        .any(|&(cu, cv)| inside(cu, cv, 1.8, 1.8));
     (leg || inside(-6.3, 0.0, 1.5, 1.0)).then_some(SKIN)
 }
 
@@ -91,11 +90,20 @@ extern "C" fn lc_turtle_show(x: f64, y: f64, heading: f64) {
 fn dot(x: f64, y: f64, width: i32, color: u16) {
     if width <= 2 {
         let offset = f64::from(width - 1) / 2.0;
-        canvas::fill_rect(libm::round(x - offset) as i32, libm::round(y - offset) as i32, width, width, color);
+        canvas::fill_rect(
+            libm::round(x - offset) as i32,
+            libm::round(y - offset) as i32,
+            width,
+            width,
+            color,
+        );
         return;
     }
     let radius = f64::from(width) / 2.0;
-    let (top, bottom) = (libm::round(y - radius) as i32, libm::round(y + radius) as i32);
+    let (top, bottom) = (
+        libm::round(y - radius) as i32,
+        libm::round(y + radius) as i32,
+    );
     for row in top..bottom {
         let dy = f64::from(row) + 0.5 - y;
         let half = libm::sqrt((radius * radius - dy * dy).max(0.0));
@@ -126,12 +134,21 @@ extern "C" fn lc_turtle_clear() {
     canvas::clear();
 }
 
-// The text starts at the turtle, its bottom at the turtle's height.
 #[unsafe(no_mangle)]
 unsafe extern "C" fn lc_turtle_write(text: *const u8, length: usize, x: f64, y: f64, color: u16) {
-    let bytes = if length == 0 { &[][..] } else { unsafe { core::slice::from_raw_parts(text, length) } };
+    let bytes = if length == 0 {
+        &[][..]
+    } else {
+        unsafe { core::slice::from_raw_parts(text, length) }
+    };
     let text = String::from_utf8_lossy(bytes);
     let (x, y) = screen(x, y);
     let height = i32::from(graphite_ui::text_size("A", Font::Body).height);
-    canvas::draw_text(&text, libm::round(x) as i32, libm::round(y) as i32 - height, color, Font::Body);
+    canvas::draw_text(
+        &text,
+        libm::round(x) as i32,
+        libm::round(y) as i32 - height,
+        color,
+        Font::Body,
+    );
 }

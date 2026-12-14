@@ -44,7 +44,10 @@ fn put(out: &mut Vec<u8>, text: &str) {
 
 impl Inputs {
     pub fn load() -> Self {
-        librecalc_abi::store_get(KEY).ok().and_then(Self::decode).unwrap_or_default()
+        librecalc_abi::store_get(KEY)
+            .ok()
+            .and_then(Self::decode)
+            .unwrap_or_default()
     }
 
     fn decode(data: &[u8]) -> Option<Self> {

@@ -69,7 +69,10 @@ pub fn parse_ratios(text: &str) -> Option<Vec<Ratio>> {
     if text.is_empty() {
         return Some(Vec::new());
     }
-    let inner = text.strip_prefix('(').and_then(|t| t.strip_suffix(')')).unwrap_or(text);
+    let inner = text
+        .strip_prefix('(')
+        .and_then(|t| t.strip_suffix(')'))
+        .unwrap_or(text);
     inner.split(',').map(parse_ratio).collect()
 }
 
@@ -125,7 +128,11 @@ pub fn factor(coefficients: &[Ratio], roots: &[Ratio], x: &str) -> Option<String
     let coefficients = &coefficients[..=degree];
     if degree == 0 {
         let (n, d) = coefficients[0];
-        return Some(if d == 1 { n.to_string() } else { format!("{n}/{d}") });
+        return Some(if d == 1 {
+            n.to_string()
+        } else {
+            format!("{n}/{d}")
+        });
     }
 
     // p = content · primitive, the primitive polynomial with integer coefficients and a
@@ -150,7 +157,9 @@ pub fn factor(coefficients: &[Ratio], roots: &[Ratio], x: &str) -> Option<String
     let mut factors: Vec<(String, bool, u32)> = Vec::new(); // text, needs parentheses, power
     for &(a, b) in roots {
         let mut power = 0;
-        while primitive.len() > 1 && let Some(quotient) = divide(&primitive, a, b) {
+        while primitive.len() > 1
+            && let Some(quotient) = divide(&primitive, a, b)
+        {
             primitive = quotient;
             power += 1;
         }
@@ -201,9 +210,15 @@ mod tests {
             "(x + 2)(2x + 1)(x - 1)"
         );
         // x^3 - x^2 = x^2(x - 1)
-        assert_eq!(factor(&ints(&[0, 0, -1, 1]), &[(0, 1), (1, 1)], "x").unwrap(), "x^2(x - 1)");
+        assert_eq!(
+            factor(&ints(&[0, 0, -1, 1]), &[(0, 1), (1, 1)], "x").unwrap(),
+            "x^2(x - 1)"
+        );
         // -x^2 + 1
-        assert_eq!(factor(&ints(&[1, 0, -1]), &[(-1, 1), (1, 1)], "x").unwrap(), "-(x + 1)(x - 1)");
+        assert_eq!(
+            factor(&ints(&[1, 0, -1]), &[(-1, 1), (1, 1)], "x").unwrap(),
+            "-(x + 1)(x - 1)"
+        );
         // 2x^2 + 2
         assert_eq!(factor(&ints(&[2, 0, 2]), &[], "x").unwrap(), "2(x^2 + 1)");
         // x^2 + 1
@@ -214,7 +229,10 @@ mod tests {
             "1/2·(x + 1)(x - 1)"
         );
         // (x^2 - 2)(x - 3) = x^3 - 3x^2 - 2x + 6
-        assert_eq!(factor(&ints(&[6, -2, -3, 1]), &[(3, 1)], "t").unwrap(), "(t - 3)(t^2 - 2)");
+        assert_eq!(
+            factor(&ints(&[6, -2, -3, 1]), &[(3, 1)], "t").unwrap(),
+            "(t - 3)(t^2 - 2)"
+        );
         assert_eq!(factor(&ints(&[4]), &[], "x").unwrap(), "4");
         assert_eq!(factor(&ints(&[0, 0]), &[], "x").unwrap(), "0");
         assert_eq!(factor(&ints(&[0, 3]), &[(0, 1)], "x").unwrap(), "3x");
@@ -222,7 +240,10 @@ mod tests {
 
     #[test]
     fn parses() {
-        assert_eq!(parse_ratios("(-1/2,0,3)"), Some(alloc::vec![(-1, 2), (0, 1), (3, 1)]));
+        assert_eq!(
+            parse_ratios("(-1/2,0,3)"),
+            Some(alloc::vec![(-1, 2), (0, 1), (3, 1)])
+        );
         assert_eq!(parse_ratios("3"), Some(alloc::vec![(3, 1)]));
         assert_eq!(parse_ratios(""), Some(alloc::vec![]));
         assert_eq!(parse_ratios("(a,1)"), None);

@@ -105,7 +105,7 @@ serves the calculator's USB device over TCP, and `tools/lcpy.py` speaks USB/IP t
 every second. Run the server in the background and stop it by its process id when done:
 
 ```sh
-N120_USBIP_KEYBOARD=revised N120_USBIP_KEYS="4 7 7 3 3 3 3 3 4 7 7" N120_USBIP_SNAPSHOT=/tmp/lcd.png \
+N120_USBIP_KEYBOARD=revised N120_USBIP_SPEED=1 N120_USBIP_KEYS="4 7 7 3 3 3 3 3 4 7 7" N120_USBIP_SNAPSHOT=/tmp/lcd.png \
   timeout 300 $E --usbip-serve build/librecalc.dfu /tmp/ext.bin 3240 &
 echo $! > /tmp/usbip.pid
 python3 tools/lcpy.py --emulator push snake.py   # also: list, pull NAME, delete NAME, run NAME|FILE
@@ -113,7 +113,10 @@ kill "$(cat /tmp/usbip.pid)"
 ```
 
 The app answers while its script list or shell is shown. The protocol is described in
-`apps/python/src/transfer.rs`.
+`apps/python/src/transfer.rs`. Keys are pressed one a second (7 only waits).
+`N120_USBIP_SPEED=1` runs in real time: at the default, unlimited speed, the calculator reaches
+its power-off timeout within seconds. While Home is shown, `tools/lcnwa.py` installs external
+apps the same way: `python3 tools/lcnwa.py install APP.nwa --emulator`.
 
 **GUI** (only if a display is available and the user asks for it): `make run`. In
 **Tools → Project**, set **Keyboard** to **Revised**; otherwise the keys do

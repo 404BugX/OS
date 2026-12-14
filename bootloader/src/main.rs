@@ -7,10 +7,7 @@ mod boot;
 mod dfu;
 mod epsilon_compat;
 
-use core::{
-    fmt::Write,
-    ptr::read_volatile,
-};
+use core::{fmt::Write, ptr::read_volatile};
 use cortex_m_rt::entry;
 use embedded_graphics::{
     mono_font::{MonoTextStyle, ascii::FONT_9X18},
@@ -58,7 +55,11 @@ fn main() -> ! {
     }
     unsafe {
         let vectors = &raw mut __ram_vectors;
-        core::ptr::copy_nonoverlapping(&raw const __vector_table, vectors, n0120_hardware::VECTOR_TABLE_SIZE as usize / 4);
+        core::ptr::copy_nonoverlapping(
+            &raw const __vector_table,
+            vectors,
+            n0120_hardware::VECTOR_TABLE_SIZE as usize / 4,
+        );
         core::ptr::write_volatile(0xE000_ED08 as *mut u32, vectors as u32); // VTOR
         core::arch::asm!("dsb sy", "isb sy", options(nostack));
     }
@@ -115,6 +116,7 @@ fn main() -> ! {
                 .unwrap();
             if let Some(slot) = slots.get(row) {
                 let parts: &[&str] = match slot {
+                    Some((boot::APPS, _)) => &[" (", boot::APPS, ")"],
                     Some((name, version)) => &[
                         " (",
                         name,
@@ -205,7 +207,8 @@ fn main() -> ! {
                 if selected == 4 {
                     let id = unsafe { &*DBGMCU::ptr() }.idc().read();
                     let (dev, rev) = (id.dev_id().bits(), id.rev_id().bits());
-                    let [a, b, c] = unsafe { read_volatile(n0120_hardware::HWID as *const [u32; 3]) };
+                    let [a, b, c] =
+                        unsafe { read_volatile(n0120_hardware::HWID as *const [u32; 3]) };
                     let flash_kb = unsafe { read_volatile(0x1FF1_E880 as *const u16) };
                     let external_mb = (EXTERNAL_FLASH_END - EXTERNAL_FLASH_START) >> 20;
                     let version = env!("CARGO_PKG_VERSION");
@@ -254,10 +257,14 @@ fn main() -> ! {
                     writeln!(log, "CPU boost        {boost}").unwrap();
                 } else {
                     writeln!(log, "Boot slot {}", if selected == 0 { "A" } else { "B" }).unwrap();
-                    writeln!(log, "Preparing external flash...").unwrap();
-                    writeln!(log, "Checking entry at +0x20...").unwrap();
-                    let error = boot::boot_slot(boot::SLOT_STARTS[selected]).unwrap_err();
-                    writeln!(log, "ERROR: {error}").unwrap();
+                    if let Some((boot::APPS, _)) = slots[selected] {
+                        writeln!(log, "ERROR: this slot holds apps, not a firmware").unwrap();
+                    } else {
+                        writeln!(log, "Preparing external flash...").unwrap();
+                        writeln!(log, "Checking entry at +0x20...").unwrap();
+                        let error = boot::boot_slot(boot::SLOT_STARTS[selected]).unwrap_err();
+                        writeln!(log, "ERROR: {error}").unwrap();
+                    }
                 }
                 writeln!(log, "Press BACK to go back").unwrap();
                 let mut back_was_pressed = Key::Back.is_pressed(keys);

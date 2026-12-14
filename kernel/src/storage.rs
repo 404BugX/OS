@@ -2,10 +2,11 @@
 use core::cell::Cell;
 use cortex_m::interrupt::Mutex;
 use librecalc_abi::Error;
-use n0120_hardware::{EXTERNAL_FLASH_START, STORAGE_SIZE, STORAGE_START, TRAMPOLINE};
+use n0120_hardware::{STORAGE_SIZE, STORAGE_START};
+
+use crate::flash::{self, BLOCK, program};
 
 const HALF: u32 = STORAGE_SIZE / 2;
-const BLOCK: u32 = 64 * 1024;
 const MAGIC: &[u8; 4] = b"LCST";
 const HEADER: u32 = 8;
 const RECORD: u32 = 8;
@@ -75,7 +76,9 @@ pub fn del(key: &[u8]) -> Result<(), Error> {
 pub fn keys(prefix: &[u8], index: u32) -> Result<&'static [u8], Error> {
     with(|store| {
         let keys = store.records[..store.count].iter().map(|&at| parts(at).0);
-        keys.filter(|key| key.starts_with(prefix)).nth(index as usize).ok_or(Error::ENOENT)
+        keys.filter(|key| key.starts_with(prefix))
+            .nth(index as usize)
+            .ok_or(Error::ENOENT)
     })
 }
 
@@ -94,7 +97,12 @@ fn with<R>(operation: impl FnOnce(&mut Store) -> Result<R, Error>) -> Result<R, 
         let newest = [STORAGE_START, STORAGE_START + HALF]
             .into_iter()
             .filter(|&half| bytes(half, 4) == MAGIC)
-            .map(|half| (u32::from_le_bytes(bytes(half + 4, 4).try_into().unwrap()), half))
+            .map(|half| {
+                (
+                    u32::from_le_bytes(bytes(half + 4, 4).try_into().unwrap()),
+                    half,
+                )
+            })
             .max();
         // Moving to the other half starts an empty store when there is none, and leaves behind
         // the record a power cut left half written.
@@ -112,7 +120,10 @@ fn with<R>(operation: impl FnOnce(&mut Store) -> Result<R, Error>) -> Result<R, 
 fn append(store: &mut Store, key: &[u8], deleted: bool, value: &[u8]) -> Result<u32, Error> {
     let size = RECORD + (key.len() + value.len()) as u32;
     if store.cursor + size > store.half + HALF {
-        let live: u32 = store.records[..store.count].iter().map(|&at| parts(at).3 - at).sum();
+        let live: u32 = store.records[..store.count]
+            .iter()
+            .map(|&at| parts(at).3 - at)
+            .sum();
         if HEADER + live + size > HALF {
             return Err(Error::ENOSPC);
         }
@@ -133,10 +144,13 @@ fn append(store: &mut Store, key: &[u8], deleted: bool, value: &[u8]) -> Result<
 /// Copies the live records into the other half, erased first, and moves there. The header goes
 /// last, its magic last of all: until then, a power cut leaves this half in use.
 fn compact(store: &mut Store) {
-    let target = if store.half == STORAGE_START { STORAGE_START + HALF } else { STORAGE_START };
+    let target = if store.half == STORAGE_START {
+        STORAGE_START + HALF
+    } else {
+        STORAGE_START
+    };
     for block in (target..target + HALF).step_by(BLOCK as usize) {
-        // Trampoline sectors 9 and up are the external flash's 64 KiB blocks, from its second one.
-        unsafe { ((*TRAMPOLINE).erase_sector)((block - EXTERNAL_FLASH_START) / BLOCK + 8) };
+        flash::erase_block(block);
     }
     let mut cursor = target + HEADER;
     for &at in &store.records[..store.count] {
@@ -151,12 +165,15 @@ fn compact(store: &mut Store) {
 }
 
 fn load(store: &mut Store, half: u32, generation: u32) -> bool {
-    (store.half, store.generation, store.cursor, store.count) = (half, generation, half + HEADER, 0);
+    (store.half, store.generation, store.cursor, store.count) =
+        (half, generation, half + HEADER, 0);
     while store.cursor + RECORD <= half + HALF && bytes(store.cursor, RECORD) != [0xFF; 8] {
         let at = store.cursor;
         let header = bytes(at, RECORD);
         let (key, value, deleted, end) = parts(at);
-        if end > half + HALF || crc(crc(crc(!0, &header[..4]), key), value).to_le_bytes() != header[4..] {
+        if end > half + HALF
+            || crc(crc(crc(!0, &header[..4]), key), value).to_le_bytes() != header[4..]
+        {
             return false;
         }
         match (find(store, key), deleted) {
@@ -177,7 +194,9 @@ fn load(store: &mut Store, half: u32, generation: u32) -> bool {
 }
 
 fn find(store: &Store, key: &[u8]) -> Option<usize> {
-    store.records[..store.count].iter().position(|&at| parts(at).0 == key)
+    store.records[..store.count]
+        .iter()
+        .position(|&at| parts(at).0 == key)
 }
 
 fn parts(at: u32) -> (&'static [u8], &'static [u8], bool, u32) {
@@ -185,7 +204,12 @@ fn parts(at: u32) -> (&'static [u8], &'static [u8], bool, u32) {
     let key = u32::from(header[0]);
     let value = u32::from(u16::from_le_bytes([header[2], header[3]]));
     let end = at + RECORD + key + value;
-    (bytes(at + RECORD, key), bytes(at + RECORD + key, value), header[1] == 1, end)
+    (
+        bytes(at + RECORD, key),
+        bytes(at + RECORD + key, value),
+        header[1] == 1,
+        end,
+    )
 }
 
 fn bytes(address: u32, length: u32) -> &'static [u8] {
@@ -200,13 +224,4 @@ fn crc(mut sum: u32, data: &[u8]) -> u32 {
         }
     }
     sum
-}
-
-fn program(mut address: u32, data: &[u8]) {
-    let mut stage = [0; 256];
-    for chunk in data.chunks(stage.len()) {
-        stage[..chunk.len()].copy_from_slice(chunk);
-        unsafe { ((*TRAMPOLINE).write_memory)(address as *mut u8, stage.as_ptr(), chunk.len()) };
-        address += chunk.len() as u32;
-    }
 }

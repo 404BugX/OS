@@ -45,7 +45,10 @@ const AUTO_OFF: [u32; 6] = [1, 2, 0, 10, 30, u32::MAX];
 
 fn auto_off(ui: &mut Ui, title: &str, never: &str) {
     let value = setting(setting::AUTO_OFF).unwrap_or(0);
-    let index = AUTO_OFF.iter().position(|&choice| choice == value).unwrap_or(2);
+    let index = AUTO_OFF
+        .iter()
+        .position(|&choice| choice == value)
+        .unwrap_or(2);
     let shown = match AUTO_OFF[index] {
         u32::MAX => never.into(),
         0 => format!("5 min"),

@@ -22,9 +22,9 @@ TEST_PACKAGES := librecalc-numeric librecalc-eigenmath librecalc-math librecalc-
 	graphite-ui graphite-plot librecalc-probability librecalc-statistics librecalc-solver
 APPS := home $(filter-out home $(LAST_APPS),$(sort $(notdir $(wildcard apps/*)))) $(LAST_APPS)
 
-.PHONY: all bootloader kernel test clean
+.PHONY: all bootloader kernel eadk test clean
 
-all: bootloader kernel
+all: bootloader kernel eadk
 	python3 tools/pack_dfu.py $(BOOTLOADER_BIN) $(TRAMPOLINE_BIN) $(FIRMWARE_BIN) $(BUILD)/librecalc.dfu
 
 $(BUILD):
@@ -43,6 +43,10 @@ bootloader: | $(BUILD)
 	$(OBJCOPY) -O binary --remove-section=.trampoline $(BUILD)/librecalc-bootloader.elf $(BOOTLOADER_BIN)
 	$(OBJCOPY) -O binary --only-section=.trampoline $(BUILD)/librecalc-bootloader.elf $(TRAMPOLINE_BIN)
 	python3 tools/pack_dfu.py $(BOOTLOADER_BIN) $(TRAMPOLINE_BIN) $(BUILD)/librecalc-bootloader.dfu
+
+eadk: | $(BUILD)
+	cargo build --release --package librecalc-eadk
+	cp target/thumbv7em-none-eabihf/release/liblibrecalc_eadk.a $(BUILD)/eadk.a
 
 kernel: | $(BUILD)
 	cargo build --release --package graphite-ui-library

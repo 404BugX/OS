@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 use crate::{Command, Font, Icon, Shape, color::*, draw, key_text, text_size};
 use alloc::{string::String, vec::Vec};
-use librecalc_abi::{AppHeader, Error, setting};
+use librecalc_abi::{Error, setting};
 use librecalc_i18n::Lang;
 use n0120_hardware::{
     Rect,
@@ -231,7 +231,7 @@ pub fn run(mut app: impl FnMut(&mut Ui)) -> u32 {
             let Some((failed, error)) = ui.failed else {
                 return;
             };
-            let name = s.t(unsafe { &*(failed as *const AppHeader) }.name());
+            let name = s.t(librecalc_abi::app::app_name(failed));
             let (title, why) = match error {
                 Error::EFAULT => (s.t("ui.crashed"), s.t("ui.crashed_why")),
                 Error::EINTR => (s.t("ui.force_closed"), s.t("ui.force_closed_why")),

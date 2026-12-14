@@ -4,8 +4,8 @@ use core::ptr::read_volatile;
 #[cfg(target_arch = "arm")]
 use core::{arch::asm, ptr::write_volatile};
 use n0120_hardware::{
-    AXI_SRAM, DTCM, EXTERNAL_FLASH_START, FIRMWARE_HEADER_SIZE, FIRMWARE_SLOT_SIZE, SLOT_CAPACITY,
-    initialize_spi,
+    AXI_SRAM, DTCM, EPSILON_MAGIC, EXTERNAL_FLASH_START, FIRMWARE_HEADER_SIZE, FIRMWARE_SLOT_SIZE,
+    NWA_MAGIC, SLOT_CAPACITY, firmware_at, initialize_spi,
 };
 #[cfg(target_arch = "arm")]
 use n0120_hardware::{
@@ -18,33 +18,16 @@ pub const SLOT_STARTS: [u32; 2] = [
     EXTERNAL_FLASH_START + FIRMWARE_SLOT_SIZE,
 ];
 
-const LIBRECALC_MAGIC: u32 = u32::from_le_bytes(*b"LCAL");
-const EPSILON_MAGIC: u32 = 0xDEC0_0DF0;
+/// A slot that holds external apps instead of a firmware (kernel/src/external_apps.rs).
+pub const APPS: &str = "LC Apps";
 
 pub fn get_slot(slot: usize) -> Option<(&'static str, [u8; 8])> {
     let base = *SLOT_STARTS.get(slot)?;
     initialize_spi().ok()?;
-    let header = unsafe { read_volatile(base as *const [u8; 32]) };
-    let schema = u32::from_le_bytes(header[0..4].try_into().unwrap());
-    let image_length = u32::from_le_bytes(header[4..8].try_into().unwrap());
-    let magic = u32::from_le_bytes(header[8..12].try_into().unwrap());
-    let repeated_magic = u32::from_le_bytes(header[28..32].try_into().unwrap());
-    if magic != repeated_magic || !(0x28..=SLOT_CAPACITY).contains(&image_length) {
-        return None;
+    if unsafe { read_volatile(base as *const u32) } == NWA_MAGIC {
+        return Some((APPS, [0; 8]));
     }
-
-    let name = match (schema, magic) {
-        (1, LIBRECALC_MAGIC) => "LibreCalc",
-        (2, EPSILON_MAGIC) => "Epsilon",
-        _ => return None,
-    };
-    let mut version: [u8; 8] = header[12..20].try_into().unwrap();
-    let length = version.iter().position(|byte| *byte == 0).unwrap_or(8);
-    if length == 0 || !version[..length].iter().all(u8::is_ascii_graphic) {
-        return None;
-    }
-    version[length..].fill(0);
-    Some((name, version))
+    firmware_at(base)
 }
 
 pub fn epsilon_exam_mode(slot: usize) -> bool {

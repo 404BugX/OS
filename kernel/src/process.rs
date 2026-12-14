@@ -4,13 +4,17 @@ use cortex_m::{
     interrupt::Mutex,
     peripheral::{FPU, SCB},
 };
-use librecalc_abi::{AppHeader, Error, app::APP_MAGIC};
+use librecalc_abi::{AppHeader, Error, ExternalAppHeader, app::APP_MAGIC};
+use n0120_hardware::NWA_RAM;
 
-use crate::memory::{self, PAGE_SIZE};
+use crate::{
+    epsilon_storage,
+    memory::{self, PAGE_SIZE},
+};
 
 const STACK_SIZE: usize = 32 * 1024;
 const MAX_PROCESSES: usize = 8;
-const GLOBALS: usize = memory::APP_RAM[0].start;
+pub const GLOBALS: usize = memory::APP_RAM[0].start;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum State {
@@ -19,17 +23,62 @@ pub enum State {
 }
 
 #[derive(Clone, Copy)]
+pub enum App {
+    Native(&'static AppHeader),
+    External(&'static ExternalAppHeader),
+}
+
+impl App {
+    pub fn address(self) -> u32 {
+        match self {
+            App::Native(app) => app.address(),
+            App::External(app) => app.address(),
+        }
+    }
+
+    fn entry(self) -> u32 {
+        match self {
+            App::Native(app) => app.address() + app.entry,
+            App::External(app) => app.address() + app.entry,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
 pub struct Process {
-    pub app: &'static AppHeader,
+    pub app: App,
     pub state: State,
     pub stack_ptr: usize,
     pub parent: Option<u32>,
     pub globals: usize,
+    pub files: usize,
 }
 
 type Processes = [Option<Process>; MAX_PROCESSES];
 
 static PROCESSES: Mutex<RefCell<Processes>> = Mutex::new(RefCell::new([None; MAX_PROCESSES]));
+
+/// Whether a running or paused process runs the app at `address`.
+pub fn uses(address: u32) -> bool {
+    cortex_m::interrupt::free(|cs| {
+        let processes = PROCESSES.borrow(cs).borrow();
+        processes
+            .iter()
+            .flatten()
+            .any(|process| process.app.address() == address)
+    })
+}
+
+/// Whether `owner` is the boot app (Home), which alone may install and delete external apps.
+pub fn is_boot_app(owner: u32) -> bool {
+    cortex_m::interrupt::free(|cs| {
+        let processes = PROCESSES.borrow(cs).borrow();
+        let process = owner
+            .checked_sub(1)
+            .and_then(|slot| processes.get(slot as usize)?.as_ref());
+        process.is_some_and(|process| process.app.address() == &raw const __boot_app as u32)
+    })
+}
 
 pub fn current() -> Option<(u32, Process)> {
     cortex_m::interrupt::free(|cs| {
@@ -56,7 +105,13 @@ pub fn init() {
         (*FPU::PTR).fpccr.modify(|value| value & !(1 << 30));
     }
 }
-pub fn app_at(address: u32) -> Option<&'static AppHeader> {
+pub fn app_at(address: u32) -> Option<App> {
+    native_at(address)
+        .map(App::Native)
+        .or_else(|| crate::external_apps::find(address).map(App::External))
+}
+
+fn native_at(address: u32) -> Option<&'static AppHeader> {
     let region = app_flash();
     let fits = region.contains(&address)
         && address.is_multiple_of(PAGE_SIZE as u32)
@@ -76,7 +131,7 @@ pub fn apps(headers: &mut [u32]) -> u32 {
     let region = app_flash();
     let mut address = region.start;
     while address < region.end {
-        let Some(app) = app_at(address) else {
+        let Some(app) = native_at(address) else {
             break;
         };
         if let Some(header) = headers.get_mut(count) {
@@ -88,11 +143,11 @@ pub fn apps(headers: &mut [u32]) -> u32 {
     count as u32
 }
 
-pub fn launch(owner: u32, app: &'static AppHeader) -> Result<usize, Error> {
+pub fn launch(owner: u32, app: App) -> Result<usize, Error> {
     cortex_m::interrupt::free(|cs| {
         let processes = &mut *PROCESSES.borrow(cs).borrow_mut();
         let paused = processes.iter().position(|entry| {
-            entry.is_some_and(|p| p.state == State::Paused && core::ptr::eq(p.app, app))
+            entry.is_some_and(|p| p.state == State::Paused && p.app.address() == app.address())
         });
         save(processes, owner)?;
 
@@ -107,13 +162,23 @@ pub fn launch(owner: u32, app: &'static AppHeader) -> Result<usize, Error> {
         if id != owner {
             process.parent = Some(owner);
         }
-        // Restore even when creating the app failed.
         let stack_ptr = restore(process, id, Ok(0));
         next.map(|_| stack_ptr)
     })
 }
 
 pub fn exit(owner: u32, result: Result<u32, Error>) -> usize {
+    let files = cortex_m::interrupt::free(|cs| {
+        let processes = PROCESSES.borrow(cs).borrow();
+        owner
+            .checked_sub(1)
+            .and_then(|slot| processes[slot as usize])
+            .map_or(0, |p| p.files)
+    });
+    if files != 0 {
+        crate::epsilon_storage::save(files);
+    }
+    crate::led::set(0);
     cortex_m::interrupt::free(|cs| {
         let processes = &mut *PROCESSES.borrow(cs).borrow_mut();
         let mut parent = None;
@@ -182,26 +247,39 @@ fn restore(process: &mut Process, id: u32, result: Result<u32, Error>) -> usize 
     process.stack_ptr
 }
 
-fn create(
-    processes: &mut Processes,
-    app: &'static AppHeader,
-    parent: Option<u32>,
-) -> Result<usize, Error> {
+fn create(processes: &mut Processes, app: App, parent: Option<u32>) -> Result<usize, Error> {
     let slot = processes
         .iter()
         .position(Option::is_none)
         .ok_or(Error::EBUSY)?;
     let id = slot as u32 + 1;
-    if app.ram_size as usize > PAGE_SIZE {
+    if let App::Native(native) = app
+        && native.ram_size as usize > PAGE_SIZE
+    {
         return Err(Error::ENOMEM);
     }
     take_globals(id)?;
-    let stack = memory::alloc(id, STACK_SIZE, false).inspect_err(|_| memory::free_by_owner(id))?;
+    let (stack, files) = match app {
+        App::Native(_) => (memory::alloc(id, STACK_SIZE, false), Ok(0)),
+        App::External(external) => {
+            let ram = NWA_RAM.start as usize..NWA_RAM.end as usize;
+            let files = memory::alloc_at(id, ram)
+                .and_then(|_| epsilon_storage::prepare(id, crate::external_apps::region(external)));
+            let excluded = epsilon_storage::N0110_RAM;
+            (
+                memory::alloc_outside(id, STACK_SIZE, false, excluded),
+                files,
+            )
+        }
+    };
+    let (stack, files) = stack
+        .and_then(|stack| Ok((stack, files?)))
+        .inspect_err(|_| memory::free_by_owner(id))?;
     let stack_ptr = stack + STACK_SIZE - 32 - 36;
     let registers = stack_ptr as *mut u32;
     unsafe {
         registers.add(8).write(0xFFFF_FFFD); // EXC_RETURN: thread mode, its own stack
-        registers.add(9 + 6).write((app.address() + app.entry) & !1); // PC
+        registers.add(9 + 6).write(app.entry() & !1); // PC
         registers.add(9 + 7).write(1 << 24); // xPSR: Thumb
     }
     processes[slot] = Some(Process {
@@ -210,6 +288,7 @@ fn create(
         stack_ptr,
         parent,
         globals: 0,
+        files,
     });
     memory::map_pages(id);
     Ok(stack_ptr)

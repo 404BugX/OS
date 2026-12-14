@@ -30,7 +30,10 @@ pub fn variable(name: &str) -> Option<String> {
 
 /// Stores `value` in the variable `name`, for every app.
 pub fn set_variable(name: &str, value: &str) {
-    let _ = librecalc_abi::store_set(alloc::format!("{PREFIX}{name}").as_bytes(), value.as_bytes());
+    let _ = librecalc_abi::store_set(
+        alloc::format!("{PREFIX}{name}").as_bytes(),
+        value.as_bytes(),
+    );
 }
 
 pub fn delete_variable(name: &str) {
@@ -40,9 +43,18 @@ pub fn delete_variable(name: &str) {
 pub fn variables() -> Vec<(String, String)> {
     let mut names: Vec<String> = (0..)
         .map_while(|index| librecalc_abi::store_keys(PREFIX.as_bytes(), index).ok())
-        .filter_map(|key| core::str::from_utf8(&key[PREFIX.len()..]).ok().map(String::from))
+        .filter_map(|key| {
+            core::str::from_utf8(&key[PREFIX.len()..])
+                .ok()
+                .map(String::from)
+        })
         .collect();
-    let rank = |name: &str| VARIABLES.iter().position(|&known| known == name).unwrap_or(usize::MAX);
+    let rank = |name: &str| {
+        VARIABLES
+            .iter()
+            .position(|&known| known == name)
+            .unwrap_or(usize::MAX)
+    };
     names.sort_by(|a, b| rank(a).cmp(&rank(b)).then(a.cmp(b)));
     names
         .into_iter()
@@ -68,6 +80,8 @@ impl crate::Ui {
     }
 
     pub fn take_paste(&mut self) -> Option<String> {
-        (self.held(Key::ShiftOn) && self.take(Key::Toolbox)).then(paste).flatten()
+        (self.held(Key::ShiftOn) && self.take(Key::Toolbox))
+            .then(paste)
+            .flatten()
     }
 }

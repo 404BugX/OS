@@ -4,15 +4,15 @@
 use core::cell::RefCell;
 use cortex_m::{interrupt::Mutex, peripheral::NVIC};
 use librecalc_abi::{Error, USB_PACKET_SIZE};
-use n0120_hardware::{initialize_usb, micros, serial_number, usb_powered, UsbBus, FAST_CPU_MHZ};
-use stm32h7::stm32h725::{self, interrupt, Interrupt};
+use n0120_hardware::{FAST_CPU_MHZ, UsbBus, initialize_usb, micros, serial_number, usb_powered};
+use stm32h7::stm32h725::{self, Interrupt, interrupt};
 use usb_device::{
+    UsbError,
     bus::{InterfaceNumber, UsbBusAllocator},
     class::UsbClass,
     descriptor::DescriptorWriter,
     device::{StringDescriptors, UsbDevice, UsbDeviceBuilder, UsbDeviceState, UsbVidPid},
     endpoint::{EndpointAddress, EndpointIn, EndpointOut, EndpointType},
-    UsbError,
 };
 
 struct Device {

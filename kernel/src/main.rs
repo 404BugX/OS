@@ -15,7 +15,11 @@ use n0120_hardware::{
     initialize_system, initialize_timer,
 };
 mod clipboard;
+mod epsilon_storage;
+mod external_apps;
+mod flash;
 mod keyboard;
+mod led;
 mod memory;
 mod power;
 mod process;
@@ -67,7 +71,9 @@ fn main() -> ! {
     core.SCB.enable_dcache(&mut core.CPUID);
     initialize_keyboard();
     initialize_timer();
-    keyboard::set_brightness(librecalc_abi::setting(librecalc_abi::setting::BRIGHTNESS).unwrap_or(0));
+    keyboard::set_brightness(
+        librecalc_abi::setting(librecalc_abi::setting::BRIGHTNESS).unwrap_or(0),
+    );
     let _ = initialize_battery();
     initialize_rtc(librecalc_abi::setting(librecalc_abi::setting::TIME).unwrap_or(0));
     process::init();

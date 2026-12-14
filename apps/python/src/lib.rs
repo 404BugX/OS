@@ -34,8 +34,15 @@ const MORE: &str = "... ";
 
 enum Screen {
     Scripts,
-    Name { name: String, renaming: Option<String>, error: Option<&'static str> },
-    Editor { file: String, editor: Editor },
+    Name {
+        name: String,
+        renaming: Option<String>,
+        error: Option<&'static str>,
+    },
+    Editor {
+        file: String,
+        editor: Editor,
+    },
     Shell,
 }
 
@@ -53,7 +60,6 @@ enum Popup {
 struct Shell {
     input: String,
     block: String,
-    // In lines, up from the bottom.
     scroll: usize,
 }
 
@@ -128,7 +134,12 @@ fn main() -> u32 {
 
     graphite_ui::run(|ui| {
         let theme = ui.theme;
-        let colors = Colors { background: theme.background, text: theme.text, secondary: theme.secondary, accent: theme.accent };
+        let colors = Colors {
+            background: theme.background,
+            text: theme.text,
+            secondary: theme.secondary,
+            accent: theme.accent,
+        };
         console::COLORS.with(|current| *current = colors);
         let idle = matches!(popup, Popup::None);
         let mut next = None;
@@ -155,16 +166,33 @@ fn main() -> u32 {
                     let _ = librecalc_abi::exit(0);
                 }
                 ui.status_bar(s.t("apps.python"));
-                ui.column().scroll().grow(1).padding(10, 4).gap(6).show(|ui| {
-                    for file in &files {
-                        ui.list_row(Icon::FileCode, file, "").on_click(|| popup = Popup::Options(file.clone()));
-                    }
-                    ui.list_row(Icon::Plus, s.t("python.new_script"), "")
-                        .on_click(|| next = Some(Screen::Name { name: String::new(), renaming: None, error: None }));
-                    ui.list_row(Icon::SquareTerminal, s.t("python.shell"), "").on_click(|| next = Some(Screen::Shell));
-                });
+                ui.column()
+                    .scroll()
+                    .grow(1)
+                    .padding(10, 4)
+                    .gap(6)
+                    .show(|ui| {
+                        for file in &files {
+                            ui.list_row(Icon::FileCode, file, "")
+                                .on_click(|| popup = Popup::Options(file.clone()));
+                        }
+                        ui.list_row(Icon::Plus, s.t("python.new_script"), "")
+                            .on_click(|| {
+                                next = Some(Screen::Name {
+                                    name: String::new(),
+                                    renaming: None,
+                                    error: None,
+                                })
+                            });
+                        ui.list_row(Icon::SquareTerminal, s.t("python.shell"), "")
+                            .on_click(|| next = Some(Screen::Shell));
+                    });
             }
-            Screen::Name { name, renaming, error } => {
+            Screen::Name {
+                name,
+                renaming,
+                error,
+            } => {
                 ui.status_bar(s.t("python.name_title"));
                 if idle && ui.take(Key::Back) {
                     next = Some(Screen::Scripts);
@@ -182,7 +210,9 @@ fn main() -> u32 {
                 }
                 let secondary = ui.theme.secondary;
                 ui.column().padding(12, 8).gap(8).show(|ui| {
-                    ui.text(s.t("python.name_hint")).font(Font::Small).color(secondary);
+                    ui.text(s.t("python.name_hint"))
+                        .font(Font::Small)
+                        .color(secondary);
                     ui.text_field("snake", name).on_change(|changed| {
                         *name = changed;
                         *error = None;
@@ -211,9 +241,17 @@ fn main() -> u32 {
                     } else if ui.take(Key::Right) {
                         editor.right();
                     } else if ui.take(Key::Up) {
-                        editor.vertical(if ui.held(Key::ShiftOn) { -(Editor::rows() as isize) } else { -1 });
+                        editor.vertical(if ui.held(Key::ShiftOn) {
+                            -(Editor::rows() as isize)
+                        } else {
+                            -1
+                        });
                     } else if ui.take(Key::Down) {
-                        editor.vertical(if ui.held(Key::ShiftOn) { Editor::rows() as isize } else { 1 });
+                        editor.vertical(if ui.held(Key::ShiftOn) {
+                            Editor::rows() as isize
+                        } else {
+                            1
+                        });
                     } else if ui.take(Key::Toolbox) {
                         popup = Popup::Toolbox;
                     } else if ui.take(Key::Back) {
@@ -238,7 +276,11 @@ fn main() -> u32 {
                 let mut input = String::from(shell.prompt());
                 input.push_str(&shell.input);
                 let (lines, cursor) = console::visible(Some(&input), &mut shell.scroll);
-                ui.shapes(console::WIDTH, console::HEIGHT, console::commands(&lines, cursor, colors));
+                ui.shapes(
+                    console::WIDTH,
+                    console::HEIGHT,
+                    console::commands(&lines, cursor, colors),
+                );
                 target = Some(Target::Shell(&mut shell.input));
             }
         }
@@ -246,7 +288,12 @@ fn main() -> u32 {
         match popup.clone() {
             Popup::None => {}
             Popup::Options(file) => {
-                let items = [s.t("python.run"), s.t("python.edit"), s.t("python.rename"), s.t("python.delete")];
+                let items = [
+                    s.t("python.run"),
+                    s.t("python.edit"),
+                    s.t("python.rename"),
+                    s.t("python.delete"),
+                ];
                 ui.menu(&file, &items).on_change(|picked| {
                     popup = Popup::None;
                     match picked {
@@ -258,11 +305,18 @@ fn main() -> u32 {
                         }
                         Some(1) => {
                             let source = scripts::load(&file).unwrap_or_default();
-                            next = Some(Screen::Editor { file, editor: Editor::new(&source) });
+                            next = Some(Screen::Editor {
+                                file,
+                                editor: Editor::new(&source),
+                            });
                         }
                         Some(2) => {
                             let name = String::from(file.strip_suffix(".py").unwrap_or(&file));
-                            next = Some(Screen::Name { name, renaming: Some(file), error: None });
+                            next = Some(Screen::Name {
+                                name,
+                                renaming: Some(file),
+                                error: None,
+                            });
                         }
                         Some(3) => popup = Popup::Delete(file),
                         _ => {}
@@ -272,35 +326,42 @@ fn main() -> u32 {
             Popup::Delete(file) => {
                 let title = s.t("python.delete_title").replace("{file}", &file);
                 let buttons = [s.t("python.cancel"), s.t("python.delete")];
-                ui.dialog(&title, s.t("python.delete_message"), &buttons).on_change(|picked| {
-                    popup = Popup::None;
-                    if picked == 1 {
-                        scripts::delete(&file);
-                        files = scripts::list();
-                    }
-                });
+                ui.dialog(&title, s.t("python.delete_message"), &buttons)
+                    .on_change(|picked| {
+                        popup = Popup::None;
+                        if picked == 1 {
+                            scripts::delete(&file);
+                            files = scripts::list();
+                        }
+                    });
             }
             Popup::Message(message) => {
-                ui.dialog(s.t(message), "", &["OK"]).on_change(|_| popup = Popup::None);
+                ui.dialog(s.t(message), "", &["OK"])
+                    .on_change(|_| popup = Popup::None);
             }
             Popup::Toolbox => {
                 let mut picked_category = false;
-                ui.menu(s.t("python.toolbox"), s.list("python.toolbox_categories")).on_change(|picked| {
-                    picked_category = picked.is_some();
-                    popup = picked.map_or(Popup::None, Popup::Category);
-                });
+                ui.menu(s.t("python.toolbox"), s.list("python.toolbox_categories"))
+                    .on_change(|picked| {
+                        picked_category = picked.is_some();
+                        popup = picked.map_or(Popup::None, Popup::Category);
+                    });
                 if picked_category {
                     ui.set_focus(0);
                 }
             }
             Popup::Category(index) => {
-                let labels: Vec<&str> = keys::TOOLBOX[index].iter().map(|snippet| keys::label(snippet)).collect();
-                ui.menu(s.list("python.toolbox_categories")[index], &labels).on_change(|picked| {
-                    popup = Popup::None;
-                    if let (Some(item), Some(target)) = (picked, target.as_mut()) {
-                        target.insert(keys::TOOLBOX[index][item]);
-                    }
-                });
+                let labels: Vec<&str> = keys::TOOLBOX[index]
+                    .iter()
+                    .map(|snippet| keys::label(snippet))
+                    .collect();
+                ui.menu(s.list("python.toolbox_categories")[index], &labels)
+                    .on_change(|picked| {
+                        popup = Popup::None;
+                        if let (Some(item), Some(target)) = (picked, target.as_mut()) {
+                            target.insert(keys::TOOLBOX[index][item]);
+                        }
+                    });
             }
         }
 
@@ -311,7 +372,13 @@ fn main() -> u32 {
     })
 }
 
-fn shell_keys(ui: &mut Ui, shell: &mut Shell, ready: bool, popup: &mut Popup, next: &mut Option<Screen>) {
+fn shell_keys(
+    ui: &mut Ui,
+    shell: &mut Shell,
+    ready: bool,
+    popup: &mut Popup,
+    next: &mut Option<Screen>,
+) {
     let rows = console::rows();
     let mut typed = true;
     if let Some(text) = keys::typed(ui) {
@@ -349,7 +416,11 @@ fn shell_keys(ui: &mut Ui, shell: &mut Shell, ready: bool, popup: &mut Popup, ne
     }
 }
 
-fn name_script(name: &str, renaming: Option<&str>, files: &[String]) -> Result<(String, Option<Editor>), &'static str> {
+fn name_script(
+    name: &str,
+    renaming: Option<&str>,
+    files: &[String],
+) -> Result<(String, Option<Editor>), &'static str> {
     let file = scripts::file_name(name.trim()).ok_or("python.invalid_name")?;
     if Some(file.as_str()) == renaming {
         return Ok((file, None));

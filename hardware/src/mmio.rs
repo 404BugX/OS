@@ -18,6 +18,14 @@ pub const SLOT_CAPACITY: u32 = FIRMWARE_SLOT_SIZE - 64 * 1024;
 pub const STORAGE_SIZE: u32 = 256 * 1024;
 pub const STORAGE_START: u32 = EXTERNAL_FLASH_START + FIRMWARE_SLOT_SIZE - STORAGE_SIZE;
 pub const FIRMWARE_CAPACITY: u32 = STORAGE_START - EXTERNAL_FLASH_START;
+pub const SLOT_B_START: u32 = EXTERNAL_FLASH_START + FIRMWARE_SLOT_SIZE;
+/// External (NWA) apps start on 64 KiB flash sectors with this magic, in the space between the
+/// firmware and storage, and in slot B when it holds no firmware.
+pub const NWA_MAGIC: u32 = 0xDEC0_BEBA;
+pub const NWA_SECTOR: u32 = 64 * 1024;
+/// The RAM a running external app is linked for (tools/lcnwa.py), at the end of AXI SRAM, away
+/// from the first-fit allocations of the apps under it.
+pub const NWA_RAM: Range<u32> = AXI_SRAM_START + 128 * 1024..AXI_SRAM_START + AXI_SRAM_SIZE;
 pub const FIRMWARE_HEADER_SIZE: u32 = 1024;
 pub const VECTOR_TABLE_SIZE: u32 = 1024;
 

@@ -10,7 +10,21 @@
   "home": {
     "battery_low": "Batterij bijna leeg",
     "battery_low_why": "Nog {percent}. Sluit de rekenmachine aan om op te laden.",
-    "no_apps": "Geen apps geïnstalleerd"
+    "no_apps": "Geen apps geïnstalleerd",
+    "install_title": "{app} ({size}) installeren?",
+    "slot_a": "Slot A: {free} vrij",
+    "slot_b": "Slot B: {free} vrij",
+    "slot_a_full": "Slot A: niet genoeg ruimte",
+    "slot_b_full": "Slot B: niet genoeg ruimte",
+    "slot_b_erases": "Slot B: wist {firmware}",
+    "erase_title": "{firmware} wissen?",
+    "erase_why": "Slot B bevat een firmware of apps, niet beide.",
+    "erase": "Wissen",
+    "installing": "{app} installeren",
+    "delete_title": "{app} verwijderen?",
+    "delete_why": "Een computer vroeg om deze app te verwijderen.",
+    "delete": "Verwijderen",
+    "cancel": "Annuleren"
   },
   "calculation": {
     "toolbox": "Gereedschap",

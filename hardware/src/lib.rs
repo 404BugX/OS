@@ -25,21 +25,18 @@ pub use console::Console;
 pub use crash::panic;
 pub use display::{Display, Rect, fill_rect, pull_rect, push_rect, wait_for_vblank};
 pub use flash::{
-    TRAMPOLINE, Trampoline, erase_internal_flash,
-    pcb_revision, program_internal_flash, restore_pcb_revision,
+    EPSILON_MAGIC, TRAMPOLINE, Trampoline, erase_internal_flash, firmware_at, pcb_revision,
+    program_internal_flash, restore_pcb_revision,
 };
 pub use keyboard::Key;
 pub use keyboard::{KEYBOARD_COLUMNS, KEYBOARD_ROWS, initialize_keyboard, read_keyboard};
 pub use led::Led;
 pub use mcu::{
-    EPSILON_CPU_MHZ, FAST_CPU_MHZ, STOCK_CPU_MHZ, initialize_system,
-    power_off, reset, serial_number, standby, suspend,
+    EPSILON_CPU_MHZ, FAST_CPU_MHZ, STOCK_CPU_MHZ, initialize_system, power_off, reset,
+    serial_number, standby, suspend,
 };
 pub use mmio::*;
 pub use rtc::{get_time, initialize_rtc, set_time};
-pub use spi::{
-    erase_external_flash, initialize_spi,
-    program_external_flash,
-};
+pub use spi::{erase_external_flash, initialize_spi, program_external_flash};
 pub use timer::{initialize_timer, micros, sleep_until};
 pub use usb::{UsbBus, initialize_usb, initialize_usb_hardware, usb_powered};

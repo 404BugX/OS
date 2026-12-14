@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
-use alloc::{format, string::String};
 use crate::Float;
+use alloc::{format, string::String};
 
 /// `value` with at most `digits` significant digits (1 to 15), without trailing zeros: `0.25`,
 /// `-1234`, `1.5E-7`, `3E12`. Scientific notation below 1E-4 and from 10^digits on. `undef` for
@@ -11,7 +11,11 @@ pub fn format(value: f64, digits: usize) -> String {
         return "undef".into();
     }
     if value.is_infinite() {
-        return if value > 0.0 { "∞".into() } else { "-∞".into() };
+        return if value > 0.0 {
+            "∞".into()
+        } else {
+            "-∞".into()
+        };
     }
     if value == 0.0 {
         return "0".into();

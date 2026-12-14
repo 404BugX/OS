@@ -226,3 +226,28 @@ fn wait_ready() -> Result<(), ()> {
     }
     Err(())
 }
+
+const LIBRECALC_MAGIC: u32 = u32::from_le_bytes(*b"LCAL");
+pub const EPSILON_MAGIC: u32 = 0xDEC0_0DF0;
+
+/// The name and version of the firmware whose header is at `base`, which must be readable.
+pub fn firmware_at(base: u32) -> Option<(&'static str, [u8; 8])> {
+    let header = unsafe { read_volatile(base as *const [u8; 32]) };
+    let word = |at: usize| u32::from_le_bytes(header[at..at + 4].try_into().unwrap());
+    let (schema, image_length, magic) = (word(0), word(4), word(8));
+    if magic != word(28) || !(0x28..=crate::SLOT_CAPACITY).contains(&image_length) {
+        return None;
+    }
+    let name = match (schema, magic) {
+        (1, LIBRECALC_MAGIC) => "LibreCalc",
+        (2, EPSILON_MAGIC) => "Epsilon",
+        _ => return None,
+    };
+    let mut version: [u8; 8] = header[12..20].try_into().unwrap();
+    let length = version.iter().position(|byte| *byte == 0).unwrap_or(8);
+    if length == 0 || !version[..length].iter().all(u8::is_ascii_graphic) {
+        return None;
+    }
+    version[length..].fill(0);
+    Some((name, version))
+}

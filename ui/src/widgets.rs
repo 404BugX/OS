@@ -102,24 +102,34 @@ impl Ui {
                 next = (next + step) % count;
             }
         }
-        let Theme { accent, background, surface, secondary, .. } = self.theme;
-        self.row().padding(12, 4).gap(8).align(Align::Center).show(|ui| {
-            for (index, label) in labels.iter().enumerate() {
-                let (bg, fg) = if index == next {
-                    (accent, background)
-                } else {
-                    (surface, secondary)
-                };
-                ui.row()
-                    .background(bg)
-                    .radius(8)
-                    .padding(10, 4)
-                    .align(Align::Center)
-                    .show(|ui| {
-                        ui.text(label).font(Font::SmallStrong).color(fg);
-                    });
-            }
-        });
+        let Theme {
+            accent,
+            background,
+            surface,
+            secondary,
+            ..
+        } = self.theme;
+        self.row()
+            .padding(12, 4)
+            .gap(8)
+            .align(Align::Center)
+            .show(|ui| {
+                for (index, label) in labels.iter().enumerate() {
+                    let (bg, fg) = if index == next {
+                        (accent, background)
+                    } else {
+                        (surface, secondary)
+                    };
+                    ui.row()
+                        .background(bg)
+                        .radius(8)
+                        .padding(10, 4)
+                        .align(Align::Center)
+                        .show(|ui| {
+                            ui.text(label).font(Font::SmallStrong).color(fg);
+                        });
+                }
+            });
         Change((next != selected).then_some(next))
     }
 
@@ -241,7 +251,11 @@ impl Ui {
             next.push_str(&pasted);
             return Change(Some(next));
         }
-        match response.focused.then(|| self.typed(InputMode::Text)).flatten() {
+        match response
+            .focused
+            .then(|| self.typed(InputMode::Text))
+            .flatten()
+        {
             Some(typed) => next.push_str(typed),
             None if response.focused && self.take(Key::Backspace) => _ = next.pop(),
             None => return Change(None),
@@ -254,7 +268,9 @@ impl Ui {
     /// (`f(x)=`), `placeholder` while it is empty. BACKSPACE erases a whole `sin(` at once;
     /// SHIFT + BACKSPACE (or CLEAR) empties it. Copy and paste work as in `text_field`.
     pub fn math_field(&mut self, label: &str, placeholder: &str, value: &str) -> Change<String> {
-        let Theme { secondary, accent, .. } = self.theme;
+        let Theme {
+            secondary, accent, ..
+        } = self.theme;
         let focused = self.focusables == self.focus;
         let response = self.item(|ui| {
             ui.row().gap(1).align(Align::Center).show(|ui| {
@@ -288,7 +304,10 @@ impl Ui {
             if self.held(Key::ShiftOn) {
                 next.clear();
             } else {
-                let functions = ["asin(", "acos(", "atan(", "sin(", "cos(", "tan(", "ln(", "log(", "exp(", "root(", "Ans", "10^"];
+                let functions = [
+                    "asin(", "acos(", "atan(", "sin(", "cos(", "tan(", "ln(", "log(", "exp(",
+                    "root(", "Ans", "10^",
+                ];
                 match functions.iter().find(|f| next.ends_with(*f)) {
                     Some(f) => next.truncate(next.len() - f.len()),
                     None => _ = next.pop(),
@@ -326,7 +345,11 @@ impl Ui {
         let shown = items.len().min(SHOWN) as i16;
         let back = self.panel(Align::End, |ui| {
             ui.text(title).font(Font::SmallStrong).color(secondary);
-            let list = ui.column().scroll().gap(GAP).height(shown * item_height + (shown - 1).max(0) * GAP);
+            let list = ui
+                .column()
+                .scroll()
+                .gap(GAP)
+                .height(shown * item_height + (shown - 1).max(0) * GAP);
             list.show(|ui| {
                 for (index, item) in items.iter().enumerate() {
                     ui.item(|ui| _ = ui.text(item))

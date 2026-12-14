@@ -161,7 +161,7 @@ uint16_t lc_color_from(mp_obj_t color, mp_float_t scale) {
     return rgb565(component(items[0], scale) << 16 | component(items[1], scale) << 8 | component(items[2], scale));
 }
 
-// Like Epsilon, components come back as the screen stores them, in RGB565.
+// Components come back as the screen stores them, in RGB565.
 mp_obj_t lc_rgb_tuple(uint16_t pixel) {
     uint32_t r = pixel >> 11 & 0x1F, g = pixel >> 5 & 0x3F, b = pixel & 0x1F;
     mp_obj_t items[3] = {

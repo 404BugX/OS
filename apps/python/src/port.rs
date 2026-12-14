@@ -8,7 +8,13 @@ use n0120_hardware::keyboard::Key;
 
 unsafe extern "C" {
     fn lc_python_init(heap: *mut u8, heap_size: usize, stack: *mut u8, stack_size: usize);
-    fn lc_python_exec(source: *const u8, length: usize, repl: i32, name: *const u8, name_length: usize) -> i32;
+    fn lc_python_exec(
+        source: *const u8,
+        length: usize,
+        repl: i32,
+        name: *const u8,
+        name_length: usize,
+    ) -> i32;
     fn lc_python_needs_more(source: *const u8) -> i32;
 }
 
@@ -41,7 +47,6 @@ pub enum Outcome {
 
 static RUNNING: Global<bool> = Global::new(false);
 
-// Call once.
 pub fn init() -> Result<(), librecalc_abi::Error> {
     let heap = librecalc_abi::alloc(HEAP_SIZE as u32)? as *mut u8;
     let stack = librecalc_abi::alloc(STACK_SIZE as u32)? as *mut u8;
@@ -52,7 +57,13 @@ pub fn init() -> Result<(), librecalc_abi::Error> {
 pub fn exec(source: &str, repl: bool, name: &str) -> Outcome {
     RUNNING.with(|running| *running = true);
     let status = unsafe {
-        lc_python_exec(source.as_ptr(), source.len(), i32::from(repl), name.as_ptr(), name.len())
+        lc_python_exec(
+            source.as_ptr(),
+            source.len(),
+            i32::from(repl),
+            name.as_ptr(),
+            name.len(),
+        )
     };
     RUNNING.with(|running| *running = false);
     match status {
@@ -63,8 +74,6 @@ pub fn exec(source: &str, repl: bool, name: &str) -> Outcome {
     }
 }
 
-// Whether a REPL entry is unfinished: an open bracket, or a block not yet ended by an
-// empty line.
 pub fn needs_more(source: &str) -> bool {
     let text: Vec<u8> = source.bytes().chain([0]).collect();
     unsafe { lc_python_needs_more(text.as_ptr()) != 0 }
@@ -74,7 +83,6 @@ fn keys_now() -> u64 {
     librecalc_abi::wait_event(0, 0).unwrap_or(0)
 }
 
-// Waits until no key in `mask` is down, so that the UI doesn't take a press the script used.
 pub fn wait_release(mask: u64) {
     let mut keys = keys_now();
     while keys & mask != 0 {
@@ -83,7 +91,6 @@ pub fn wait_release(mask: u64) {
 }
 
 pub fn wait_any_key() {
-    // The keys on the keyboard: some places in the key matrix have none.
     const UNUSED: u64 = 1 << 7 | 1 << 9 | 1 << 10 | 1 << 11 | 1 << 35 | 1 << 41 | 1 << 47;
     const PHYSICAL: u64 = ((1 << 53) - 1) & !UNUSED;
     wait_release(PHYSICAL);
@@ -95,7 +102,11 @@ pub fn wait_any_key() {
 }
 
 unsafe fn bytes<'a>(text: *const u8, length: usize) -> &'a [u8] {
-    if length == 0 { &[] } else { unsafe { core::slice::from_raw_parts(text, length) } }
+    if length == 0 {
+        &[]
+    } else {
+        unsafe { core::slice::from_raw_parts(text, length) }
+    }
 }
 
 #[unsafe(no_mangle)]
@@ -147,7 +158,12 @@ extern "C" fn lc_python_script_size(name: *const u8, length: usize) -> usize {
 }
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn lc_python_script_read(name: *const u8, length: usize, buffer: *mut u8, size: usize) {
+unsafe extern "C" fn lc_python_script_read(
+    name: *const u8,
+    length: usize,
+    buffer: *mut u8,
+    size: usize,
+) {
     let source = scripts::load(&script_name(name, length)).unwrap_or_default();
     let length = source.len().min(size);
     unsafe { core::ptr::copy_nonoverlapping(source.as_ptr(), buffer, length) };
@@ -155,7 +171,6 @@ unsafe extern "C" fn lc_python_script_read(name: *const u8, length: usize, buffe
 
 static INPUT: Global<String> = Global::new(String::new());
 
-// 3 is Ctrl-C: BACK interrupted.
 #[unsafe(no_mangle)]
 unsafe extern "C" fn lc_python_input(text: *mut *const u8, length: *mut usize) -> i32 {
     let Some(line) = read_line() else {
@@ -212,7 +227,14 @@ extern "C" fn lc_kd_get_pixel(x: i32, y: i32) -> u16 {
 }
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn lc_kd_draw_string(text: *const u8, length: usize, x: i32, y: i32, color: u16, background: u16) {
+unsafe extern "C" fn lc_kd_draw_string(
+    text: *const u8,
+    length: usize,
+    x: i32,
+    y: i32,
+    color: u16,
+    background: u16,
+) {
     let text = String::from_utf8_lossy(unsafe { bytes(text, length) });
     canvas::draw_string(&text, x, y, color, background);
 }

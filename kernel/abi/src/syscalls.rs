@@ -12,7 +12,7 @@ macro_rules! syscall_definitions {
                 copy(env!("CARGO_PKG_VERSION"), buffer)
             }
             0x01 => fn abi_version(buffer: &mut [u8]) -> &str {
-                copy("2.0.0", buffer)
+                copy("2.1.0", buffer)
             }
             0x02 => fn reset() -> () {
                 n0120_hardware::reset()
@@ -31,6 +31,46 @@ macro_rules! syscall_definitions {
             }
             0x12 => fn apps(headers: &mut [u32]) -> u32 {
                 Ok(crate::process::apps(headers))
+            }
+            0x15 => fn external_apps(headers: &mut [u32]) -> u32 {
+                Ok(crate::external_apps::list(headers))
+            }
+            0x16 => fn external_app_space(region: u32) -> u32 {
+                crate::external_apps::space(region)
+            }
+            0x17 => fn slot_b_firmware(buffer: &mut [u8]) -> &str {
+                match crate::external_apps::slot_b_firmware() {
+                    Some((name, version)) => {
+                        let length = version.iter().position(|&byte| byte == 0).unwrap_or(8);
+                        let version = core::str::from_utf8(&version[..length]).unwrap_or("");
+                        let mut text = [0; 24];
+                        let mut at = 0;
+                        for part in [name.as_bytes(), b" ", version.as_bytes()] {
+                            text[at..at + part.len()].copy_from_slice(part);
+                            at += part.len();
+                        }
+                        copy(core::str::from_utf8(&text[..at]).unwrap_or(name), buffer)
+                    }
+                    None => copy("", buffer),
+                }
+            }
+            0x18 => fn external_app_install(region: u32, header: &[u8]) -> u32 {
+                if !crate::process::is_boot_app(owner) {
+                    return Err(Error::EACCES);
+                }
+                crate::external_apps::begin(owner, region, header)
+            }
+            0x19 => fn external_app_write(data: &[u8]) -> () {
+                crate::external_apps::write(owner, data)
+            }
+            0x1C => fn external_app_finish() -> u32 {
+                crate::external_apps::finish(owner)
+            }
+            0x1D => fn external_app_delete(address: u32) -> () {
+                if !crate::process::is_boot_app(owner) {
+                    return Err(Error::EACCES);
+                }
+                crate::external_apps::delete(address)
             }
             0x13 => fn pid() -> u32 {
                 Ok(owner)
@@ -80,9 +120,17 @@ macro_rules! syscall_definitions {
                 }
                 Ok(())
             }
+            0x50 => fn led_set(color: u32) -> () {
+                crate::led::set(color as u16);
+                Ok(())
+            }
             0x60 => fn battery() -> u32 {
                 let percent = n0120_hardware::battery_percentage().map_err(|_| Error::EIO)?;
                 Ok(u32::from(percent) | u32::from(n0120_hardware::battery_is_charging()) << 8)
+            }
+            0x61 => fn battery_millivolts() -> u32 {
+                let volts = n0120_hardware::battery_voltage().map_err(|_| Error::EIO)?;
+                Ok((volts * 1000.0) as u32)
             }
             0x63 => fn get_time() -> u32 {
                 Ok(n0120_hardware::get_time())

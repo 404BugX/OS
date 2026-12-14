@@ -165,7 +165,9 @@ pub fn pull_rect(rect: Rect, pixels: &mut [u16]) -> bool {
     Display::write_command(0x2E);
     let read = || unsafe { read_volatile(0x6002_0000 as *const u16) };
     let _dummy = read();
-    let mut components = core::iter::repeat_with(read).flat_map(u16::to_be_bytes).map(u16::from);
+    let mut components = core::iter::repeat_with(read)
+        .flat_map(u16::to_be_bytes)
+        .map(u16::from);
     for pixel in pixels {
         let mut next = || components.next().unwrap_or(0);
         let (red, green, blue) = (next(), next(), next());

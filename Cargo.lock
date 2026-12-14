@@ -732,6 +732,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "librecalc-eadk"
+version = "0.1.0"
+dependencies = [
+ "embedded-graphics",
+ "librecalc-abi",
+ "n0120-hardware",
+]
+
+[[package]]
 name = "librecalc-eigenmath"
 version = "0.1.0"
 dependencies = [

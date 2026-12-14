@@ -38,12 +38,15 @@ pub fn rename(old: &str, new: &str) -> Result<(), Error> {
     Ok(())
 }
 
-// `replaced` doesn't count towards the quota: it is overwritten or about to be deleted.
 fn write(file: &str, source: &str, replaced: &str) -> Result<(), Error> {
     if source.len() > MAX_SIZE {
         return Err(Error::EMSGSIZE);
     }
-    let others: usize = list().iter().filter(|other| *other != replaced).filter_map(|other| size(other)).sum();
+    let others: usize = list()
+        .iter()
+        .filter(|other| *other != replaced)
+        .filter_map(|other| size(other))
+        .sum();
     if others + source.len() > QUOTA {
         return Err(Error::ENOSPC);
     }
@@ -51,7 +54,11 @@ fn write(file: &str, source: &str, replaced: &str) -> Result<(), Error> {
 }
 
 pub fn error_message(error: Error) -> &'static str {
-    if error == Error::EMSGSIZE { "python.script_too_large" } else { "python.storage_full" }
+    if error == Error::EMSGSIZE {
+        "python.script_too_large"
+    } else {
+        "python.storage_full"
+    }
 }
 
 pub fn delete(file: &str) {

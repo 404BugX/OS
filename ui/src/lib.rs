@@ -70,21 +70,32 @@ impl Canvas<'_> {
         let (area, clip) = (self.area, self.clip);
         let (x, width) = (i32::from(area.x), i32::from(area.width));
         let start = start.max(x).max(clip.x.into());
-        let end = end.min(x + width).min(i32::from(clip.x) + i32::from(clip.width));
+        let end = end
+            .min(x + width)
+            .min(i32::from(clip.x) + i32::from(clip.width));
         let inside = |value: i32, start: i16, length: i16| {
             (i32::from(start)..i32::from(start) + i32::from(length)).contains(&value)
         };
-        if alpha == 0 || start >= end || !inside(y, area.y, area.height) || !inside(y, clip.y, clip.height) {
+        if alpha == 0
+            || start >= end
+            || !inside(y, area.y, area.height)
+            || !inside(y, clip.y, clip.height)
+        {
             return;
         }
         let row = (y - i32::from(area.y)) * width - x;
-        let Some(pixels) = self.pixels.get_mut((row + start) as usize..(row + end) as usize) else {
+        let Some(pixels) = self
+            .pixels
+            .get_mut((row + start) as usize..(row + end) as usize)
+        else {
             return;
         };
         if alpha == 255 {
             pixels.fill(color);
         } else {
-            pixels.iter_mut().for_each(|pixel| *pixel = mix(*pixel, color, alpha));
+            pixels
+                .iter_mut()
+                .for_each(|pixel| *pixel = mix(*pixel, color, alpha));
         }
     }
 
@@ -105,7 +116,10 @@ impl Canvas<'_> {
 #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
 fn mix(under: u16, over: u16, alpha: u32) -> u16 {
     let channel = |shift: u32, mask: u32| {
-        let (under, over) = (u32::from(under) >> shift & mask, u32::from(over) >> shift & mask);
+        let (under, over) = (
+            u32::from(under) >> shift & mask,
+            u32::from(over) >> shift & mask,
+        );
         ((over * alpha + under * (255 - alpha) + 127) / 255) << shift
     };
     (channel(11, 31) | channel(5, 63) | channel(0, 31)) as u16
@@ -175,12 +189,10 @@ struct FontData {
 
 #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
 fn glyph(font: &FontData, character: char) -> &Glyph {
-    let index = EXTRA
-        .chars()
-        .position(|extra| extra == character)
-        .map_or((character as usize).wrapping_sub(font.first as usize), |position| {
-            0xE0 + position
-        });
+    let index = EXTRA.chars().position(|extra| extra == character).map_or(
+        (character as usize).wrapping_sub(font.first as usize),
+        |position| 0xE0 + position,
+    );
     font.glyphs
         .get(index)
         .unwrap_or(&font.glyphs['?' as usize - font.first as usize])
@@ -196,15 +208,25 @@ pub struct Command {
 
 #[derive(Clone, PartialEq)]
 pub enum Shape {
-    Fill { radius: u16, alpha: u8 },
-    Outline { radius: u16, alpha: u8 },
+    Fill {
+        radius: u16,
+        alpha: u8,
+    },
+    Outline {
+        radius: u16,
+        alpha: u8,
+    },
     Text(String, Font),
     Icon(Icon),
     Image(&'static [u8], u16), // (données RGB565 little-endian, rayon des coins)
     /// One vertical run of pixels per column, from the left of `rect`: (top, bottom) rows,
     /// inclusive, from the top of `rect`; empty where top > bottom. Each run is `width` pixels
     /// wide. A whole plotted curve is one of these.
-    Columns { runs: alloc::vec::Vec<(i16, i16)>, width: u8, alpha: u8 },
+    Columns {
+        runs: alloc::vec::Vec<(i16, i16)>,
+        width: u8,
+        alpha: u8,
+    },
 }
 
 library! {

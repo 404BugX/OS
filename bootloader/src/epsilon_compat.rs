@@ -3,8 +3,8 @@
 use core::ptr::{read_volatile, write_volatile};
 use n0120_hardware::{
     AXI_SRAM, DTCM, EXTERNAL_FLASH_END, EXTERNAL_FLASH_START, INTERNAL_FLASH_END,
-    INTERNAL_FLASH_START, KEYBOARD_COLUMNS, KEYBOARD_ROWS, Trampoline, erase_external_flash, program_external_flash,
-    suspend,
+    INTERNAL_FLASH_START, KEYBOARD_COLUMNS, KEYBOARD_ROWS, Trampoline, erase_external_flash,
+    program_external_flash, suspend,
 };
 
 #[used]

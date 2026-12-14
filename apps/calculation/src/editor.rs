@@ -51,7 +51,11 @@ fn operand_start(row: &[Item], pos: usize) -> usize {
 impl Editor {
     pub fn from(text: &str) -> Self {
         let root = parse(text);
-        Self { pos: root.len(), root, path: Vec::new() }
+        Self {
+            pos: root.len(),
+            root,
+            path: Vec::new(),
+        }
     }
 
     pub fn text(&self) -> String {
@@ -78,12 +82,20 @@ impl Editor {
 
     fn enter(&mut self, item: usize, slot: usize, end: bool) {
         self.path.push((item, slot));
-        self.pos = if end { at(&mut self.root, &self.path).len() } else { 0 };
+        self.pos = if end {
+            at(&mut self.root, &self.path).len()
+        } else {
+            0
+        };
     }
 
     /// Inserts an empty `kind` and puts the cursor in its box `slot`.
     pub fn node(&mut self, kind: Kind, slot: usize) {
-        let boxes = if matches!(kind, Kind::Fraction | Kind::Root) { 2 } else { 1 };
+        let boxes = if matches!(kind, Kind::Fraction | Kind::Root) {
+            2
+        } else {
+            1
+        };
         let pos = self.pos;
         at(&mut self.root, &self.path).insert(pos, Item::Node(kind, vec![Row::new(); boxes]));
         self.enter(pos, slot, false);
@@ -103,7 +115,10 @@ impl Editor {
                     let start = operand_start(row, pos);
                     let numerator: Row = row.drain(start..pos).collect();
                     let slot = usize::from(!numerator.is_empty());
-                    row.insert(start, Item::Node(Kind::Fraction, vec![numerator, Row::new()]));
+                    row.insert(
+                        start,
+                        Item::Node(Kind::Fraction, vec![numerator, Row::new()]),
+                    );
                     self.enter(start, slot, false);
                 }
                 '^' => self.node(Kind::Power, 0),
@@ -111,7 +126,9 @@ impl Editor {
                 '|' => self.node(Kind::Abs, 0),
                 '(' => self.node(Kind::Paren(false), 0),
                 ')' => {
-                    let Some(depth) = (0..self.path.len()).rev().find(|&depth| matches!(self.kind(depth), Kind::Paren(_)))
+                    let Some(depth) = (0..self.path.len())
+                        .rev()
+                        .find(|&depth| matches!(self.kind(depth), Kind::Paren(_)))
                     else {
                         continue;
                     };
@@ -141,7 +158,11 @@ impl Editor {
     }
 
     pub fn horizontal(&mut self, right: bool) {
-        let pos = if right { self.pos } else { self.pos.wrapping_sub(1) };
+        let pos = if right {
+            self.pos
+        } else {
+            self.pos.wrapping_sub(1)
+        };
         match at(&mut self.root, &self.path).get(pos) {
             Some(Item::Node(_, boxes)) => {
                 let slot = if right { 0 } else { boxes.len() - 1 };
@@ -209,7 +230,8 @@ impl Editor {
         let row = at(&mut self.root, &self.path);
         if pos > 0 {
             // Goes into a structure that holds something, removes anything else.
-            if matches!(&row[pos - 1], Item::Node(_, boxes) if boxes.iter().any(|b| !b.is_empty())) {
+            if matches!(&row[pos - 1], Item::Node(_, boxes) if boxes.iter().any(|b| !b.is_empty()))
+            {
                 self.horizontal(false);
             } else {
                 row.remove(pos - 1);
@@ -244,7 +266,10 @@ fn write(row: &[Item], out: &mut String) {
             Item::Node(kind, boxes) => (*kind, boxes),
         };
         let wrap = kind == Kind::Fraction
-            && matches!(row.get(index + 1), Some(Item::Node(Kind::Power, _) | Item::Char('!')));
+            && matches!(
+                row.get(index + 1),
+                Some(Item::Node(Kind::Power, _) | Item::Char('!'))
+            );
         let (open, between) = match kind {
             Kind::Fraction => ("(", ")/("),
             Kind::Power => ("^(", ""),
@@ -284,7 +309,10 @@ pub fn parse(text: &str) -> Row {
                     if let [Item::Node(Kind::Paren(_), boxes)] = numerator.as_mut_slice() {
                         numerator = core::mem::take(&mut boxes[0]);
                     }
-                    out.push(Item::Node(Kind::Fraction, vec![numerator, atom(&mut items)]));
+                    out.push(Item::Node(
+                        Kind::Fraction,
+                        vec![numerator, atom(&mut items)],
+                    ));
                 }
                 Item::Char('^') => out.push(Item::Node(Kind::Power, vec![atom(&mut items)])),
                 Item::Char('√') => out.push(Item::Node(Kind::Sqrt, vec![atom(&mut items)])),
@@ -305,7 +333,9 @@ pub fn parse(text: &str) -> Row {
                         "abs" => Item::Node(Kind::Abs, boxes),
                         _ => {
                             let mut index = boxes.remove(0);
-                            let comma = index.iter().position(|item| matches!(item, Item::Char(',')));
+                            let comma = index
+                                .iter()
+                                .position(|item| matches!(item, Item::Char(',')));
                             let radicand = comma.map_or(Row::new(), |comma| {
                                 let radicand = index.split_off(comma + 1);
                                 index.pop();
@@ -337,7 +367,11 @@ fn atom(items: &mut Peekable<impl Iterator<Item = Item>>) -> Row {
             let digits = c.is_ascii_digit() || c == '.';
             out.push(Item::Char(c));
             while let Some(Item::Char(c)) = items.peek() {
-                let more = if digits { c.is_ascii_digit() || *c == '.' } else { c.is_alphanumeric() };
+                let more = if digits {
+                    c.is_ascii_digit() || *c == '.'
+                } else {
+                    c.is_alphanumeric()
+                };
                 if !more {
                     break;
                 }
@@ -379,8 +413,17 @@ pub struct Drawing {
 
 pub fn draw(row: &Row, cursor: Option<(&[(usize, usize)], usize)>, style: &Style) -> Drawing {
     let laid = lay(row, Font::Body, cursor, style, false);
-    let (width, height, caret) = (laid.width + 1, laid.above + laid.below, laid.caret.unwrap_or(0));
-    Drawing { width, height, shapes: moved(laid.shapes, 0, laid.above).collect(), caret }
+    let (width, height, caret) = (
+        laid.width + 1,
+        laid.above + laid.below,
+        laid.caret.unwrap_or(0),
+    );
+    Drawing {
+        width,
+        height,
+        shapes: moved(laid.shapes, 0, laid.above).collect(),
+        caret,
+    }
 }
 
 /// `shapes` moved by `x`, `y`.
@@ -410,11 +453,28 @@ impl Laid {
     }
 
     fn push(&mut self, rect: Rect, color: u16, shape: Shape) {
-        self.shapes.push(Command { rect, clip: rect, color, shape });
+        self.shapes.push(Command {
+            rect,
+            clip: rect,
+            color,
+            shape,
+        });
     }
 
     fn fill(&mut self, x: i16, y: i16, width: i16, height: i16, color: u16) {
-        self.push(Rect { x, y, width, height }, color, Shape::Fill { radius: 0, alpha: 255 });
+        self.push(
+            Rect {
+                x,
+                y,
+                width,
+                height,
+            },
+            color,
+            Shape::Fill {
+                radius: 0,
+                alpha: 255,
+            },
+        );
     }
 
     /// A one pixel line, as a staircase.
@@ -422,20 +482,44 @@ impl Laid {
         let (x0, y0, x1, y1) = (i32::from(x0), i32::from(y0), i32::from(x1), i32::from(y1));
         let steps = (x1 - x0).abs().max((y1 - y0).abs()).max(1);
         for step in 0..=steps {
-            self.fill((x0 + (x1 - x0) * step / steps) as i16, (y0 + (y1 - y0) * step / steps) as i16, 1, 1, color);
+            self.fill(
+                (x0 + (x1 - x0) * step / steps) as i16,
+                (y0 + (y1 - y0) * step / steps) as i16,
+                1,
+                1,
+                color,
+            );
         }
     }
 
     fn text(&mut self, c: char, x: i16, font: Font, color: u16) -> i16 {
         let size = text_size(c.encode_utf8(&mut [0; 4]), font);
-        self.push(Rect { x, y: -size.height / 2, ..size }, color, Shape::Text(c.into(), font));
+        self.push(
+            Rect {
+                x,
+                y: -size.height / 2,
+                ..size
+            },
+            color,
+            Shape::Text(c.into(), font),
+        );
         size.width
     }
 }
 
-fn lay(row: &[Item], font: Font, cursor: Option<(&[(usize, usize)], usize)>, style: &Style, boxed: bool) -> Laid {
+fn lay(
+    row: &[Item],
+    font: Font,
+    cursor: Option<(&[(usize, usize)], usize)>,
+    style: &Style,
+    boxed: bool,
+) -> Laid {
     let line = text_size("", font).height;
-    let mut laid = Laid { above: line / 2, below: line - line / 2, ..Laid::default() };
+    let mut laid = Laid {
+        above: line / 2,
+        below: line - line / 2,
+        ..Laid::default()
+    };
     let here = cursor.and_then(|(path, pos)| path.is_empty().then_some(pos));
     let mut beside = line / 2;
     for (index, item) in row.iter().enumerate() {
@@ -451,14 +535,29 @@ fn lay(row: &[Item], font: Font, cursor: Option<(&[(usize, usize)], usize)>, sty
         let mut y = 0;
         match item {
             Item::Char(c) => {
-                let (previous, next) = (index.checked_sub(1).and_then(|i| row.get(i)), row.get(index + 1));
+                let (previous, next) = (
+                    index.checked_sub(1).and_then(|i| row.get(i)),
+                    row.get(index + 1),
+                );
                 let shown = match c {
                     '-' => '−',
                     '*' if style.input => '×',
                     '*' => match (previous, next) {
-                        (Some(Item::Char(a)), Some(Item::Char(b))) if a.is_ascii_digit() && b.is_ascii_digit() => '×',
-                        (Some(Item::Char(a)), Some(Item::Char(b))) if a.is_ascii_digit() && b.is_alphabetic() => '\0',
-                        (Some(Item::Char(a)), Some(Item::Node(kind, _))) if a.is_ascii_digit() && *kind != Kind::Fraction => '\0',
+                        (Some(Item::Char(a)), Some(Item::Char(b)))
+                            if a.is_ascii_digit() && b.is_ascii_digit() =>
+                        {
+                            '×'
+                        }
+                        (Some(Item::Char(a)), Some(Item::Char(b)))
+                            if a.is_ascii_digit() && b.is_alphabetic() =>
+                        {
+                            '\0'
+                        }
+                        (Some(Item::Char(a)), Some(Item::Node(kind, _)))
+                            if a.is_ascii_digit() && *kind != Kind::Fraction =>
+                        {
+                            '\0'
+                        }
                         _ => '·',
                     },
                     c => *c,
@@ -503,7 +602,9 @@ fn lay(row: &[Item], font: Font, cursor: Option<(&[(usize, usize)], usize)>, sty
                     }
                     Kind::Sqrt | Kind::Root => {
                         let degree = boxes.next();
-                        let x = degree.as_ref().map_or(0, |degree| (degree.width - 3).max(0));
+                        let x = degree
+                            .as_ref()
+                            .map_or(0, |degree| (degree.width - 3).max(0));
                         let (top, bottom) = (top - 3, bottom + 1);
                         part.line((x + 1, bottom - 4), (x + 3, bottom), style.text);
                         part.line((x + 3, bottom), (x + 7, top), style.text);
@@ -514,7 +615,8 @@ fn lay(row: &[Item], font: Font, cursor: Option<(&[(usize, usize)], usize)>, sty
                         }
                         part.width = x + 9 + content.width;
                         part.put(content, x + 8, 0);
-                        (part.above, part.below) = (part.above.max(-top), part.below.max(bottom + 1));
+                        (part.above, part.below) =
+                            (part.above.max(-top), part.below.max(bottom + 1));
                     }
                     Kind::Abs => {
                         part.fill(1, top, 1, bottom - top, style.text);
@@ -555,8 +657,20 @@ fn lay(row: &[Item], font: Font, cursor: Option<(&[(usize, usize)], usize)>, sty
         laid.caret = Some(laid.width);
     }
     if row.is_empty() && boxed {
-        let rect = Rect { x: 1, y: -(line - 6) / 2, width: 7, height: line - 6 };
-        laid.push(rect, style.faint, Shape::Outline { radius: 1, alpha: 255 });
+        let rect = Rect {
+            x: 1,
+            y: -(line - 6) / 2,
+            width: 7,
+            height: line - 6,
+        };
+        laid.push(
+            rect,
+            style.faint,
+            Shape::Outline {
+                radius: 1,
+                alpha: 255,
+            },
+        );
         laid.width = 9;
     }
     if let (Some(_), Some(x)) = (here, laid.caret) {

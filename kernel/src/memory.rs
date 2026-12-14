@@ -1,7 +1,9 @@
 use core::{cell::RefCell, ops::Range};
 use cortex_m::{interrupt::Mutex, peripheral::MPU};
 use librecalc_abi::Error;
-use n0120_hardware::{AXI_SRAM, DTCM, EXTERNAL_FLASH_END, EXTERNAL_FLASH_START, ITCM, SRAM1_2};
+use n0120_hardware::{
+    AXI_SRAM, DTCM, EXTERNAL_FLASH_END, EXTERNAL_FLASH_START, ITCM, NWA_RAM, SRAM1_2,
+};
 
 struct Allocation {
     owner: u32,
@@ -11,9 +13,11 @@ struct Allocation {
 }
 
 pub const PAGE_SIZE: usize = n0120_hardware::APP_PAGE_SIZE as usize;
-pub const PAGE_COUNT: usize = (n0120_hardware::AXI_SRAM_SIZE
-    + n0120_hardware::DTCM_SIZE - n0120_hardware::KERNEL_DTCM_SIZE
-    + n0120_hardware::SRAM1_2_SIZE + n0120_hardware::ITCM_SIZE / 2) as usize / PAGE_SIZE;
+pub const PAGE_COUNT: usize = (n0120_hardware::AXI_SRAM_SIZE + n0120_hardware::DTCM_SIZE
+    - n0120_hardware::KERNEL_DTCM_SIZE
+    + n0120_hardware::SRAM1_2_SIZE
+    + n0120_hardware::ITCM_SIZE / 2) as usize
+    / PAGE_SIZE;
 pub const APP_REGION_COUNT: usize = PAGE_COUNT / 8;
 
 pub const APP_RAM: [Range<usize>; 4] = [
@@ -83,7 +87,8 @@ pub fn init() {
         for (number, start) in (1..).zip(app_regions()) {
             mpu.rnr.write(number);
             mpu.rbar.write(start as u32);
-            mpu.rasr                .write(READ_WRITE | XN | WRITE_BACK | (0xFF << 8) | size(32 * 1024));
+            mpu.rasr
+                .write(READ_WRITE | XN | WRITE_BACK | (0xFF << 8) | size(32 * 1024));
         }
         mpu.rnr.write(APP_REGION_COUNT as u32 + 1);
         mpu.rbar.write(EXTERNAL_FLASH_START);
@@ -138,6 +143,17 @@ fn owned(memory: &Memory, owner: u32, page: usize) -> bool {
 }
 
 pub fn alloc(owner: u32, size: usize, heap: bool) -> Result<usize, Error> {
+    // Keeps the external apps' fixed RAM free while there is room elsewhere.
+    let external = NWA_RAM.start as usize..NWA_RAM.end as usize;
+    alloc_outside(owner, size, heap, external).or_else(|_| alloc_outside(owner, size, heap, 0..0))
+}
+
+pub fn alloc_outside(
+    owner: u32,
+    size: usize,
+    heap: bool,
+    excluded: Range<usize>,
+) -> Result<usize, Error> {
     with_memory(|memory| {
         if size == 0 {
             return Err(Error::EINVAL);
@@ -150,46 +166,54 @@ pub fn alloc(owner: u32, size: usize, heap: bool) -> Result<usize, Error> {
         }
 
         let capacity = pages * PAGE_SIZE;
-
-        let slot = memory
-            .allocations
-            .iter()
-            .position(|entry| entry.is_none())
-            .ok_or(Error::ENOMEM)?;
-
-        let candidates = APP_RAM
+        let address = APP_RAM
             .iter()
             .filter(|region| region.len() >= capacity)
-            .flat_map(|region| (region.start..=region.end - capacity).step_by(PAGE_SIZE));
-
-        for address in candidates {
-            let candidate_end = address + capacity;
-
-            let overlaps = memory.allocations.iter().flatten().any(|allocation| {
-                let allocation_end = allocation.address + allocation.capacity;
-
-                address < allocation_end && allocation.address < candidate_end
-            });
-
-            if overlaps {
-                continue;
-            }
-
-            unsafe {
-                core::ptr::write_bytes(address as *mut u8, 0, capacity);
-            }
-
-            memory.allocations[slot] = Some(Allocation {
-                owner,
-                address,
-                capacity,
-                heap,
-            });
-            return Ok(address);
-        }
-
-        Err(Error::ENOMEM)
+            .flat_map(|region| (region.start..=region.end - capacity).step_by(PAGE_SIZE))
+            .filter(|&address| !(address < excluded.end && excluded.start < address + capacity))
+            .find(|&address| !overlaps(memory, address..address + capacity))
+            .ok_or(Error::ENOMEM)?;
+        place(memory, owner, address..address + capacity, heap)
     })
+}
+
+/// Allocates exactly `range`, which apps cannot free; `ENOMEM` when any of it is taken.
+pub fn alloc_at(owner: u32, range: Range<usize>) -> Result<usize, Error> {
+    with_memory(|memory| {
+        let inside = APP_RAM
+            .iter()
+            .any(|region| region.start <= range.start && range.end <= region.end);
+        if !inside || !range.start.is_multiple_of(PAGE_SIZE) || !range.end.is_multiple_of(PAGE_SIZE)
+        {
+            return Err(Error::EINVAL);
+        }
+        if overlaps(memory, range.clone()) {
+            return Err(Error::ENOMEM);
+        }
+        place(memory, owner, range, false)
+    })
+}
+
+fn overlaps(memory: &Memory, range: Range<usize>) -> bool {
+    memory.allocations.iter().flatten().any(|allocation| {
+        range.start < allocation.address + allocation.capacity && allocation.address < range.end
+    })
+}
+
+fn place(memory: &mut Memory, owner: u32, range: Range<usize>, heap: bool) -> Result<usize, Error> {
+    let slot = memory
+        .allocations
+        .iter()
+        .position(|entry| entry.is_none())
+        .ok_or(Error::ENOMEM)?;
+    unsafe { core::ptr::write_bytes(range.start as *mut u8, 0, range.len()) };
+    memory.allocations[slot] = Some(Allocation {
+        owner,
+        address: range.start,
+        capacity: range.len(),
+        heap,
+    });
+    Ok(range.start)
 }
 
 pub fn free(owner: u32, address: usize) -> Result<(), Error> {
@@ -201,7 +225,11 @@ pub fn free(owner: u32, address: usize) -> Result<(), Error> {
         let slot = memory
             .allocations
             .iter_mut()
-            .find(|entry| entry.as_ref().is_some_and(|allocation| allocation.address == address))
+            .find(|entry| {
+                entry
+                    .as_ref()
+                    .is_some_and(|allocation| allocation.address == address)
+            })
             .ok_or(Error::EINVAL)?;
 
         match slot {

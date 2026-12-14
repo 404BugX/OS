@@ -90,6 +90,62 @@ impl AppHeader {
     }
 }
 
+/// The header Epsilon's external apps (.nwa) start with; offsets are from the header.
+#[repr(C)]
+pub struct ExternalAppHeader {
+    pub magic: u32,
+    pub api_level: u32,
+    pub name: u32,
+    pub icon_size: u32,
+    pub icon: u32,
+    pub entry: u32,
+    pub size: u32,
+    pub magic_end: u32,
+}
+
+impl ExternalAppHeader {
+    pub fn address(&self) -> u32 {
+        self as *const Self as u32
+    }
+
+    /// The kernel only lists apps whose name is NUL-terminated within `size`.
+    pub fn name(&self) -> &str {
+        let bytes = unsafe {
+            core::slice::from_raw_parts(
+                (self.address() + self.name) as *const u8,
+                self.size.saturating_sub(self.name) as usize,
+            )
+        };
+        let end = bytes.iter().position(|&byte| byte == 0).unwrap_or(0);
+        core::str::from_utf8(&bytes[..end]).unwrap_or("?")
+    }
+
+    /// The icon as Epsilon stores it: a 55 × 56 RGB565 image, LZ4-compressed (block format).
+    pub fn icon(&self) -> &'static [u8] {
+        let end = self
+            .icon
+            .checked_add(self.icon_size)
+            .filter(|&end| end <= self.size);
+        match end {
+            Some(_) => unsafe {
+                core::slice::from_raw_parts(
+                    (self.address() + self.icon) as *const u8,
+                    self.icon_size as usize,
+                )
+            },
+            None => &[],
+        }
+    }
+}
+
+pub fn app_name(address: u32) -> &'static str {
+    if unsafe { (address as *const u32).read() } == n0120_hardware::NWA_MAGIC {
+        unsafe { &*(address as *const ExternalAppHeader) }.name()
+    } else {
+        unsafe { &*(address as *const AppHeader) }.name()
+    }
+}
+
 #[macro_export]
 macro_rules! app {
     ($name:literal, $main:path, $icon:expr) => {

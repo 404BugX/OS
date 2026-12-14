@@ -5,7 +5,7 @@ extern crate alloc;
 
 use alloc::format;
 use graphite_ui::Icon;
-use librecalc_abi::{usb_read, usb_write, Error, USB_PACKET_SIZE};
+use librecalc_abi::{Error, USB_PACKET_SIZE, usb_read, usb_write};
 use n0120_hardware::Key;
 
 librecalc_abi::app!(

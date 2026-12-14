@@ -23,8 +23,8 @@ contributors, MIT (see `LICENSE`). It is the Python app's interpreter, through t
 - `io`, `sys.stdin` and `sys.stdout` are off. `input()` reads a line in the console.
 - BACK raises `KeyboardInterrupt`: the VM checks the keys every 4000 jumps or
   returns (`MICROPY_VM_HOOK_*`), and `time.sleep` every 20 ms.
-- `kandinsky` draws on a 320 × 222 area below an 18-pixel bar, like Epsilon. Its text uses
-  LibreCalc's font, spaced 10 × 18 per character like Epsilon's. Colors are parsed as on
+- `kandinsky` draws on a 320 × 222 area below an 18-pixel bar. Its text uses
+  LibreCalc's font, spaced 10 × 18 per character. Colors are parsed as on
   Epsilon. `get_pixel` reads the panel itself through the `display_pull_rect` syscall.
 - `turtle` animates moves at `speed` pixels a frame (16 ms), and only while it is visible.
   A script starts with a new turtle and figure; the shell keeps them between entries.

@@ -10,7 +10,21 @@
   "home": {
     "battery_low": "Battery low",
     "battery_low_why": "{percent} left. Connect the calculator to charge it.",
-    "no_apps": "No apps installed"
+    "no_apps": "No apps installed",
+    "install_title": "Install {app} ({size})?",
+    "slot_a": "Slot A: {free} free",
+    "slot_b": "Slot B: {free} free",
+    "slot_a_full": "Slot A: not enough space",
+    "slot_b_full": "Slot B: not enough space",
+    "slot_b_erases": "Slot B: erases {firmware}",
+    "erase_title": "Erase {firmware}?",
+    "erase_why": "Slot B holds a firmware or apps, not both.",
+    "erase": "Erase",
+    "installing": "Installing {app}",
+    "delete_title": "Delete {app}?",
+    "delete_why": "A computer asked to delete this app.",
+    "delete": "Delete",
+    "cancel": "Cancel"
   },
   "calculation": {
     "toolbox": "Toolbox",

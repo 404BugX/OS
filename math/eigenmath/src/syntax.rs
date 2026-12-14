@@ -123,7 +123,9 @@ impl Translator {
                 '√' if rest.starts_with('(') => out.push_str(" sqrt"),
                 '√' => {
                     // √2, √x: the operand is the number or name that follows.
-                    let length = rest.find(|c: char| !is_name(c) && c != '.').unwrap_or(rest.len());
+                    let length = rest
+                        .find(|c: char| !is_name(c) && c != '.')
+                        .unwrap_or(rest.len());
                     if length == 0 {
                         return Err(MathErr::Syntax);
                     }
@@ -231,9 +233,9 @@ impl Translator {
             ("expand", 1) => format!("({})", a(0)),
             (
                 "sinh" | "cosh" | "tanh" | "exp" | "sqrt" | "abs" | "arg" | "conj" | "floor"
-                | "simplify" | "rationalize" | "float" | "det" | "inv" | "transpose"
-                | "numerator" | "denominator" | "erf" | "erfc" | "tgamma" | "lgamma" | "polar"
-                | "rect" | "mag" | "real" | "imag" | "sgn" | "ceiling" | "binomial" | "adj",
+                | "simplify" | "rationalize" | "float" | "det" | "inv" | "transpose" | "numerator"
+                | "denominator" | "erf" | "erfc" | "tgamma" | "lgamma" | "polar" | "rect" | "mag"
+                | "real" | "imag" | "sgn" | "ceiling" | "binomial" | "adj",
                 1,
             )
             | ("mod" | "binomial" | "cross", 2)
@@ -280,7 +282,11 @@ impl Translator {
     fn equation(&mut self, equation: &str) -> Result<String, MathErr> {
         Ok(match equation.split_once('=') {
             Some((left, right)) => {
-                format!("({}) - ({})", self.expression(left)?, self.expression(right)?)
+                format!(
+                    "({}) - ({})",
+                    self.expression(left)?,
+                    self.expression(right)?
+                )
             }
             None => self.expression(equation)?,
         })
@@ -322,7 +328,10 @@ fn is_variable(name: &str) -> bool {
 pub fn from_eigenmath_list(text: &str) -> String {
     match text.strip_prefix('(').and_then(|t| t.strip_suffix(')')) {
         Some(inner) if matching_close(text) == Some(text.len() - 1) => {
-            let values: Vec<String> = split_top_level(inner).iter().map(|v| from_eigenmath(v)).collect();
+            let values: Vec<String> = split_top_level(inner)
+                .iter()
+                .map(|v| from_eigenmath(v))
+                .collect();
             format!("({})", values.join(","))
         }
         _ => from_eigenmath(text),
@@ -381,7 +390,10 @@ fn groups(text: &str) -> String {
             out.push_str(rest);
             break;
         };
-        let parts: Vec<String> = split_top_level(&rest[1..close]).iter().map(|p| groups(p)).collect();
+        let parts: Vec<String> = split_top_level(&rest[1..close])
+            .iter()
+            .map(|p| groups(p))
+            .collect();
         let function = out.ends_with(is_name);
         rest = &rest[close + 1..];
         if out.ends_with("arctan") && parts.len() == 2 && parts[1].trim() == "1" {
@@ -436,7 +448,8 @@ pub fn from_eigenmath(text: &str) -> String {
         let after = rest.chars().next().unwrap_or(' ');
         if "+-/=,([ ".contains(before) || "+-/=,)] ".contains(after) {
             out.push(' ');
-        } else if is_coefficient(&out) && (after.is_alphabetic() || after == '√' || after == '(') {
+        } else if is_coefficient(&out) && (after.is_alphabetic() || after == '√' || after == '(')
+        {
             // 2x, 2√3, 2π, 2(x + 1)
         } else {
             out.push('·');
@@ -564,7 +577,11 @@ pub fn factor_call(input: &str) -> Result<Option<(String, String)>, MathErr> {
 
 /// factor(n) for an integer n below 10^12, which this Eigenmath version can't do: `2^3·3^2·5`.
 pub fn factor_integer(input: &str) -> Option<String> {
-    let argument = input.trim().strip_prefix("factor(")?.strip_suffix(')')?.trim();
+    let argument = input
+        .trim()
+        .strip_prefix("factor(")?
+        .strip_suffix(')')?
+        .trim();
     if argument.is_empty() || !argument.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }

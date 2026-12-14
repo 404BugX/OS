@@ -43,10 +43,70 @@ Run the unit tests on your computer with `make test`. `make clean` removes `buil
 Use `build/librecalc-bootloader.dfu` to update the bootloader and call table together
 while keeping the external firmware.
 
+## External apps (NWA)
+
+LibreCalc runs NumWorks external apps (`.nwa`). `tools/lcnwa.py` links them with LibreCalc's EADK
+runtime (`build/eadk.a`, from `kernel/eadk` via `make all` or `make eadk`). Apps go either into
+the space between the firmware and storage (slot A, about 2 MiB) or into slot B, which holds up
+to 4 MiB of apps but no second firmware. The bootloader then shows slot B as `(LC Apps)`.
+
+To install over USB, open Home on the calculator and run:
+
+```sh
+python3 tools/lcnwa.py install game.nwa              # or big.nwa=data.bin, for external data
+python3 tools/lcnwa.py list
+python3 tools/lcnwa.py delete Game
+```
+
+The calculator asks where to put the app, offering slot A first unless `--slot-b` is given,
+and warns before an install erases a firmware in slot B. It also asks before deleting an app.
+`lcnwa.py` talks to the calculator like `tools/lcpy.py`: it needs pyusb and libusb, or the
+emulator's USB/IP server with `--emulator`.
+
+`lcnwa.py build game.nwa -o game.lca` links an app once into an `.lca` file, which installs at
+any address with `lcnwa.py install game.lca`, without a linker or the firmware it runs on.
+
+The bootloader's DFU mode works too, but it replaces every app in the slot:
+
+```sh
+python3 tools/lcnwa.py dfu game.nwa other.nwa -o apps.dfu [--slot-b]
+dfu-util -a 0 -D apps.dfu
+```
+
+A running app gets 192 KiB of RAM and a 32 KiB stack, and HOME leaves it. Apps that save
+files through the community storage helper (numworks-extapp-storage), which reads Epsilon's
+memory, find a 42 KiB Epsilon file system with their files. LibreCalc keeps those files as
+`nwa/<name>` in its storage and saves them when the app exits. Apps can read the
+brightness but not change it, and text is drawn in ASCII fonts.
+
+`kernel/eadk/include/eadk/eadk.h` is LibreCalc's own declaration of EADK. Apps built with it
+run on both LibreCalc and Epsilon. It is not NumWorks' `eadk.h` and may lag behind it: if your
+app needs something it lacks, use NumWorks' `eadk.h` (shipped with nwlink and Epsilon) instead.
+
+LibreCalc adds its own `lc_*` functions for external apps, such as `lc_led_set`, declared in
+`kernel/eadk/include/librecalc.h`. They are weak symbols, so an app that uses them still links
+with nwlink and runs on Epsilon, where `lc_available()` is false:
+
+```c
+#include <eadk/eadk.h>
+#include <librecalc.h>
+
+if (lc_available()) lc_led_set(eadk_color_red);
+```
+
+`examples/nwa-demo` is a complete app that does this: `make -C examples/nwa-demo` builds it
+with LibreCalc's `eadk.h` (pass `EADK_INCLUDE=/path/to/the/folder/holding/eadk` to use
+NumWorks' instead), and `make -C examples/nwa-demo install` installs it. Its icon comes from
+`lcnwa.py icon icon.png -o icon.o`, which does what nwlink's `png-icon-o` does. nwlink 1.0.0's
+runtime lacks `eadk_battery_*` and `eadk_usb_is_plugged`, so apps meant for Epsilon too
+should not call them.
 
 ## License
 
 LibreCalc is licensed under the GNU General Public License version 3 only.
-See [LICENSE](LICENSE).
+See [LICENSE](LICENSE). The exceptions are `kernel/eadk/include/librecalc.h` and
+`kernel/eadk/include/eadk/eadk.h`, which external apps include, and `examples/nwa-demo`:
+they are under the Zero-Clause BSD license (0BSD), so apps under any license can use
+them without keeping a notice.
 
 The LibreCalc Project is not affiliated with, or endorsed by NumWorks SAS.

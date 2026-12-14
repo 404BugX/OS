@@ -177,7 +177,10 @@ impl Expr {
                     top += 1;
                 }
                 Op::Var(slot) => {
-                    stack[top] = variables.get(usize::from(slot)).copied().unwrap_or(f64::NAN);
+                    stack[top] = variables
+                        .get(usize::from(slot))
+                        .copied()
+                        .unwrap_or(f64::NAN);
                     top += 1;
                 }
                 Op::Neg => stack[top - 1] = -stack[top - 1],
@@ -225,7 +228,11 @@ impl Expr {
             Func1::Tan => {
                 // tan(90°) is undefined, not 1.6E16.
                 let c = libm::cos(x * r);
-                if libm::fabs(c) < 1e-15 { f64::NAN } else { libm::sin(x * r) / c }
+                if libm::fabs(c) < 1e-15 {
+                    f64::NAN
+                } else {
+                    libm::sin(x * r) / c
+                }
             }
             Func1::Asin => libm::asin(x) / r,
             Func1::Acos => libm::acos(x) / r,
@@ -302,7 +309,11 @@ fn apply2(func: Func2, a: f64, b: f64) -> f64 {
                 let k = if func == Func2::Comb { k.min(n - k) } else { k };
                 (0..k).fold(1.0, |product, i| {
                     let next = product * (n - i) as f64;
-                    if func == Func2::Comb { next / (i + 1) as f64 } else { next }
+                    if func == Func2::Comb {
+                        next / (i + 1) as f64
+                    } else {
+                        next
+                    }
                 })
             }
             (Some(_), Some(_)) => 0.0,
@@ -387,7 +398,11 @@ impl Parser<'_> {
     }
 
     fn expect(&mut self, c: char) -> Result<(), Error> {
-        if self.eat(c) { Ok(()) } else { Err(Error::Syntax) }
+        if self.eat(c) {
+            Ok(())
+        } else {
+            Err(Error::Syntax)
+        }
     }
 
     fn sum(&mut self) -> Result<(), Error> {
@@ -539,7 +554,9 @@ impl Parser<'_> {
             end += 1;
         }
         let letters: String = self.chars[self.at..end].iter().collect();
-        let call = |name: &str| letters.starts_with(name) && self.chars.get(self.at + name.len()) == Some(&'(');
+        let call = |name: &str| {
+            letters.starts_with(name) && self.chars.get(self.at + name.len()) == Some(&'(')
+        };
 
         let names = self.names;
         // Longest first among the functions that are called here.
@@ -636,7 +653,9 @@ mod tests {
     use super::*;
 
     fn eval(text: &str, x: f64) -> f64 {
-        parse(text, &Names::variables(&["x"]), Angle::Rad).unwrap().eval(&[x])
+        parse(text, &Names::variables(&["x"]), Angle::Rad)
+            .unwrap()
+            .eval(&[x])
     }
 
     fn close(a: f64, b: f64) -> bool {
@@ -681,18 +700,30 @@ mod tests {
         let degrees = parse("sin(x)", &Names::variables(&["x"]), Angle::Deg).unwrap();
         assert!(close(degrees.eval(&[30.0]), 0.5));
         assert!(degrees.eval(&[90.0]) == 1.0);
-        assert!(parse("tan(x)", &Names::variables(&["x"]), Angle::Deg).unwrap().eval(&[90.0]).is_nan());
+        assert!(
+            parse("tan(x)", &Names::variables(&["x"]), Angle::Deg)
+                .unwrap()
+                .eval(&[90.0])
+                .is_nan()
+        );
     }
 
     #[test]
     fn names() {
         let constant = |name: &str| (name == "A").then_some(2.0);
-        let names = Names { variables: &["n"], functions: &["u", "v"], constant: Some(&constant) };
+        let names = Names {
+            variables: &["n"],
+            functions: &["u", "v"],
+            constant: Some(&constant),
+        };
         let expr = parse("u(n-1)+2v(n)+A", &names, Angle::Rad).unwrap();
         assert!(expr.calls(0) && expr.calls(1) && expr.uses_variable(0));
         let value = expr.eval_with(&[5.0], &mut |index, args| [10.0, 100.0][index] + args[0]);
         assert_eq!(value, 14.0 + 210.0 + 2.0);
-        assert_eq!(parse("B", &names, Angle::Rad), Err(Error::Unknown("B".into())));
+        assert_eq!(
+            parse("B", &names, Angle::Rad),
+            Err(Error::Unknown("B".into()))
+        );
         assert_eq!(parse("2+", &names, Angle::Rad), Err(Error::Syntax));
         assert_eq!(parse("", &names, Angle::Rad), Err(Error::Empty));
         assert_eq!(value_of("3/4"), Some(0.75));

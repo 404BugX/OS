@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! The series and their models, kept between runs: a format byte, then for each series its
-//! model and its rows (a u16 count, then x and the second column as f64, NaN when empty).
 
 use crate::analysis::Model;
 use alloc::{vec, vec::Vec};
@@ -23,7 +21,9 @@ pub fn save(series: &[Series; 3], models: &[Model; 3]) {
 }
 
 pub fn load() -> Option<([Series; 3], [Model; 3])> {
-    let mut rest = librecalc_abi::store_get(KEY).ok()?.strip_prefix(&[FORMAT])?;
+    let mut rest = librecalc_abi::store_get(KEY)
+        .ok()?
+        .strip_prefix(&[FORMAT])?;
     let mut take = |count: usize| {
         let (head, tail) = rest.split_at_checked(count)?;
         rest = tail;

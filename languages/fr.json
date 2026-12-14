@@ -10,7 +10,21 @@
   "home": {
     "battery_low": "Batterie faible",
     "battery_low_why": "Il reste {percent}. Branchez la calculatrice pour la recharger.",
-    "no_apps": "Aucune app installée"
+    "no_apps": "Aucune app installée",
+    "install_title": "Installer {app} ({size}) ?",
+    "slot_a": "Slot A : {free} libres",
+    "slot_b": "Slot B : {free} libres",
+    "slot_a_full": "Slot A : pas assez d'espace",
+    "slot_b_full": "Slot B : pas assez d'espace",
+    "slot_b_erases": "Slot B : efface {firmware}",
+    "erase_title": "Effacer {firmware} ?",
+    "erase_why": "Le slot B contient un firmware ou des apps.",
+    "erase": "Effacer",
+    "installing": "Installation de {app}",
+    "delete_title": "Supprimer {app} ?",
+    "delete_why": "Un ordinateur a demandé de supprimer cette app.",
+    "delete": "Supprimer",
+    "cancel": "Annuler"
   },
   "calculation": {
     "toolbox": "Boîte à outils",

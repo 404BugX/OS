@@ -7,7 +7,9 @@ use alloc::{string::String, vec, vec::Vec};
 const FORMAT: u8 = 1;
 
 pub fn load(key: &[u8]) -> Option<(u8, Vec<String>)> {
-    let (&[format, choice], mut rest) = librecalc_abi::store_get(key).ok()?.split_first_chunk::<2>()?;
+    let (&[format, choice], mut rest) = librecalc_abi::store_get(key)
+        .ok()?
+        .split_first_chunk::<2>()?;
     if format != FORMAT {
         return None;
     }

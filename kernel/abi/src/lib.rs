@@ -5,7 +5,7 @@ mod status;
 pub use status::Error;
 
 pub mod app;
-pub use app::{AppAllocator, AppHeader};
+pub use app::{AppAllocator, AppHeader, ExternalAppHeader};
 pub mod syscalls;
 use n0120_hardware::Rect;
 
@@ -18,7 +18,10 @@ crate::syscall_definitions!(app_calls);
 
 /// A setting's value, `ENOENT` while it was never set.
 pub fn setting(key: &[u8]) -> Result<u32, Error> {
-    store_get(key)?.try_into().map(u32::from_le_bytes).map_err(|_| Error::EINVAL)
+    store_get(key)?
+        .try_into()
+        .map(u32::from_le_bytes)
+        .map_err(|_| Error::EINVAL)
 }
 
 pub fn set_setting(key: &[u8], value: u32) -> Result<(), Error> {

@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-only
-// The console's history, and its drawing: as a part of the UI's frame, and directly on the
-// screen while a script runs, from the same commands.
 
 use crate::port::Global;
 use alloc::string::String;
@@ -24,14 +22,18 @@ pub struct Colors {
     pub accent: u16,
 }
 
-pub static COLORS: Global<Colors> = Global::new(Colors { background: 0, text: 0xFFFF, secondary: 0, accent: 0 });
+pub static COLORS: Global<Colors> = Global::new(Colors {
+    background: 0,
+    text: 0xFFFF,
+    secondary: 0,
+    accent: 0,
+});
 static LOG: Global<String> = Global::new(String::new());
 static LAST_LIVE: Global<u64> = Global::new(0);
 
 pub fn print(text: &str) {
     LOG.with(|log| {
         log.push_str(text);
-        // Some slack, or a printing loop would move the whole history for every line.
         if log.len() > LIMIT + 1024 {
             let mut cut = log.len() - LIMIT;
             cut = log[cut..].find('\n').map_or(cut, |line| cut + line + 1);
@@ -76,8 +78,6 @@ fn wrap(line: &str, out: &mut Vec<String>) {
     out.push(piece);
 }
 
-// The lines in view, `scroll` lines up from the bottom (clamped), and whether the last one
-// ends with the cursor. `input` is typed after the history's last line.
 pub fn visible(input: Option<&str>, scroll: &mut usize) -> (Vec<String>, bool) {
     let rows = rows();
     LOG.with(|log| {
@@ -117,23 +117,40 @@ pub fn visible(input: Option<&str>, scroll: &mut usize) -> (Vec<String>, bool) {
 
 pub fn commands(lines: &[String], cursor: bool, colors: Colors) -> Vec<Command> {
     let height = line_height();
-    let clip = Rect { x: 0, y: 0, width: WIDTH, height: HEIGHT };
+    let clip = Rect {
+        x: 0,
+        y: 0,
+        width: WIDTH,
+        height: HEIGHT,
+    };
     let mut commands = Vec::new();
     for (index, line) in lines.iter().enumerate() {
         let y = PADDING.1 + index as i16 * height;
         let size = graphite_ui::text_size(line, Font::Small);
         commands.push(Command {
-            rect: Rect { x: PADDING.0, y, ..size },
+            rect: Rect {
+                x: PADDING.0,
+                y,
+                ..size
+            },
             clip,
             color: colors.text,
             shape: Shape::Text(line.clone(), Font::Small),
         });
         if cursor && index + 1 == lines.len() {
             commands.push(Command {
-                rect: Rect { x: PADDING.0 + size.width + 1, y, width: 1, height },
+                rect: Rect {
+                    x: PADDING.0 + size.width + 1,
+                    y,
+                    width: 1,
+                    height,
+                },
                 clip,
                 color: colors.accent,
-                shape: Shape::Fill { radius: 0, alpha: 255 },
+                shape: Shape::Fill {
+                    radius: 0,
+                    alpha: 255,
+                },
             });
         }
     }
@@ -142,16 +159,37 @@ pub fn commands(lines: &[String], cursor: bool, colors: Colors) -> Vec<Command> 
 
 pub fn draw_direct(mut commands: Vec<Command>, top: i16, height: i16, background: u16) {
     const ROWS: i16 = 16;
-    let area = Rect { x: 0, y: top, width: WIDTH, height };
+    let area = Rect {
+        x: 0,
+        y: top,
+        width: WIDTH,
+        height,
+    };
     for command in &mut commands {
         command.rect.y += top;
-        command.clip = Rect { y: command.clip.y + top, ..command.clip };
+        command.clip = Rect {
+            y: command.clip.y + top,
+            ..command.clip
+        };
     }
-    let fill = Command { rect: area, clip: area, color: background, shape: Shape::Fill { radius: 0, alpha: 255 } };
+    let fill = Command {
+        rect: area,
+        clip: area,
+        color: background,
+        shape: Shape::Fill {
+            radius: 0,
+            alpha: 255,
+        },
+    };
     commands.insert(0, fill);
     let mut pixels = vec![0u16; WIDTH as usize * ROWS as usize];
     for y in (top..top + height).step_by(ROWS as usize) {
-        let strip = Rect { x: 0, y, width: WIDTH, height: ROWS.min(top + height - y) };
+        let strip = Rect {
+            x: 0,
+            y,
+            width: WIDTH,
+            height: ROWS.min(top + height - y),
+        };
         let pixels = &mut pixels[..WIDTH as usize * strip.height as usize];
         graphite_ui::draw(&commands, pixels, strip);
         let _ = librecalc_abi::display_push_rect(strip, pixels);
@@ -161,7 +199,12 @@ pub fn draw_direct(mut commands: Vec<Command>, top: i16, height: i16, background
 pub fn draw_live(input: Option<&str>) {
     let colors = COLORS.with(|colors| *colors);
     let (lines, cursor) = visible(input, &mut 0);
-    draw_direct(commands(&lines, cursor, colors), TOP, HEIGHT, colors.background);
+    draw_direct(
+        commands(&lines, cursor, colors),
+        TOP,
+        HEIGHT,
+        colors.background,
+    );
     LAST_LIVE.with(|last| *last = librecalc_abi::uptime().unwrap_or(0));
 }
 
