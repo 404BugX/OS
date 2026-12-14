@@ -14,13 +14,14 @@
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
-use librecalc_abi::{Error, ExternalAppHeader, USB_PACKET_SIZE};
+use librecalc_abi::{Error, ExternalAppHeader, USB_BLOCK_SIZE};
 
 const MAGIC: &[u8; 4] = b"LCAP";
 const HEADER: usize = 10;
 pub const APP_HEADER: usize = size_of::<ExternalAppHeader>();
 const MAX_DATA: usize = 4096 + APP_HEADER;
-const PACKETS_PER_POLL: usize = 80;
+const BUSY_US: u64 = 30_000;
+const IDLE_US: u64 = 5_000;
 
 pub const OK: u8 = 0;
 pub const BAD_REQUEST: u8 = 1;
@@ -59,25 +60,52 @@ pub struct Channel {
 
 impl Channel {
     pub fn poll(&mut self) -> (Option<Request>, u64) {
-        if !self.send() {
-            return (None, 10);
-        }
-        let mut packet = [0; USB_PACKET_SIZE];
-        for _ in 0..PACKETS_PER_POLL {
-            match librecalc_abi::usb_read(&mut packet) {
-                Ok(length) => self.received.extend_from_slice(&packet[..length as usize]),
-                Err(Error::EPIPE) => {
+        let start = librecalc_abi::uptime().unwrap_or(0);
+        let mut active = start;
+        loop {
+            if !self.send() {
+                return (None, 1);
+            }
+            match self.receive() {
+                Ok(true) => active = librecalc_abi::uptime().unwrap_or(0),
+                Ok(false) => {}
+                Err(()) => {
                     self.received.clear();
                     self.progress = None;
                     return (None, 500);
                 }
-                Err(_) => break,
+            }
+            if let Some((command, name, data)) = self.request() {
+                if let Some(request) = self.handle(command, name, &data) {
+                    return (Some(request), 1);
+                }
+                active = librecalc_abi::uptime().unwrap_or(0);
+                continue;
+            }
+            let now = librecalc_abi::uptime().unwrap_or(0);
+            let streaming = self.progress.is_some() || !self.received.is_empty();
+            if !streaming || now - start >= BUSY_US || now - active >= IDLE_US {
+                break;
             }
         }
-        let request = self
-            .request()
-            .and_then(|(command, name, data)| self.handle(command, name, &data));
-        (request, if self.progress.is_some() { 1 } else { 20 })
+        (None, if self.progress.is_some() { 1 } else { 20 })
+    }
+
+    fn receive(&mut self) -> Result<bool, ()> {
+        let mut any = false;
+        loop {
+            let length = self.received.len();
+            self.received.resize(length + USB_BLOCK_SIZE, 0);
+            let result = librecalc_abi::usb_read(&mut self.received[length..]);
+            let read = *result.as_ref().unwrap_or(&0) as usize;
+            self.received.truncate(length + read);
+            match result {
+                Ok(_) if read == USB_BLOCK_SIZE => any = true,
+                Ok(_) => return Ok(true),
+                Err(Error::EPIPE) => return Err(()),
+                Err(_) => return Ok(any),
+            }
+        }
     }
 
     pub fn answer(&mut self, status: u8, payload: &[u8]) {
@@ -141,8 +169,7 @@ impl Channel {
 
     fn send(&mut self) -> bool {
         while self.sent < self.reply.len() {
-            let end = (self.sent + USB_PACKET_SIZE).min(self.reply.len());
-            match librecalc_abi::usb_write(&self.reply[self.sent..end]) {
+            match librecalc_abi::usb_write(&self.reply[self.sent..]) {
                 Ok(written) => self.sent += written as usize,
                 Err(Error::EAGAIN) => return false,
                 Err(_) => self.sent = self.reply.len(),

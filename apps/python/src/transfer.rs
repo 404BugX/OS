@@ -7,12 +7,11 @@ use crate::port::Global;
 use crate::scripts;
 use alloc::string::String;
 use alloc::vec::Vec;
-use librecalc_abi::{Error, USB_PACKET_SIZE};
+use librecalc_abi::{Error, USB_BLOCK_SIZE};
 
 const MAGIC: &[u8; 4] = b"LCPY";
 const HEADER: usize = 10;
-// Packets read in one poll, so that a long transfer doesn't freeze the screen.
-const PACKETS_PER_POLL: usize = 64;
+const BLOCKS_PER_POLL: usize = 16;
 
 const OK: u8 = 0;
 const BAD_REQUEST: u8 = 1;
@@ -46,12 +45,15 @@ pub fn poll() -> (Action, u64) {
         if !channel.send() {
             return (action, 10);
         }
-        let mut packet = [0; USB_PACKET_SIZE];
-        for _ in 0..PACKETS_PER_POLL {
-            match librecalc_abi::usb_read(&mut packet) {
-                Ok(length) => channel
-                    .received
-                    .extend_from_slice(&packet[..length as usize]),
+        for _ in 0..BLOCKS_PER_POLL {
+            let length = channel.received.len();
+            channel.received.resize(length + USB_BLOCK_SIZE, 0);
+            let result = librecalc_abi::usb_read(&mut channel.received[length..]);
+            let read = *result.as_ref().unwrap_or(&0) as usize;
+            channel.received.truncate(length + read);
+            match result {
+                Ok(_) if read == USB_BLOCK_SIZE => {}
+                Ok(_) => break,
                 Err(Error::EPIPE) => {
                     connected = false;
                     channel.received.clear();
@@ -80,8 +82,7 @@ pub fn poll() -> (Action, u64) {
 impl Channel {
     fn send(&mut self) -> bool {
         while self.sent < self.reply.len() {
-            let end = (self.sent + USB_PACKET_SIZE).min(self.reply.len());
-            match librecalc_abi::usb_write(&self.reply[self.sent..end]) {
+            match librecalc_abi::usb_write(&self.reply[self.sent..]) {
                 Ok(written) => self.sent += written as usize,
                 Err(Error::EAGAIN) => return false,
                 Err(_) => self.sent = self.reply.len(),

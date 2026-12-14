@@ -38,6 +38,10 @@ MAGIC = b"LCPY"
 STATUS = {1: "bad request", 2: "invalid script name", 3: "no such script", 4: "storage is full", 5: "script is too large"}
 
 
+def read_length(size):
+    return -(-size // PACKET) * PACKET
+
+
 class UsbIpDevice:
     def __init__(self, host, port):
         self.socket = socket.create_connection((host, port), timeout=TIMEOUT)
@@ -80,13 +84,12 @@ class UsbIpDevice:
         self.submit(0, False, setup=setup)
 
     def write(self, data):
-        for start in range(0, len(data), PACKET):
-            self.submit(BULK_ENDPOINT, False, data[start:start + PACKET])
+        self.submit(BULK_ENDPOINT, False, data)
 
     def read(self, size):
         data = b""
         while len(data) < size:
-            data += self.submit(BULK_ENDPOINT, True, length=PACKET)
+            data += self.submit(BULK_ENDPOINT, True, length=read_length(size - len(data)))
         return data
 
 
@@ -127,14 +130,13 @@ class UsbDevice:
             raise ConnectionError(f"USB transfer failed ({error})") from error
 
     def write(self, data):
-        for start in range(0, len(data), PACKET):
-            packet = data[start:start + PACKET]
-            self.transfer(lambda: self.handle.write(BULK_ENDPOINT, packet, int(TIMEOUT * 1000)))
+        self.transfer(lambda: self.handle.write(BULK_ENDPOINT, data, int(TIMEOUT * 1000)))
 
     def read(self, size):
         data = b""
         while len(data) < size:
-            data += bytes(self.transfer(lambda: self.handle.read(0x80 | BULK_ENDPOINT, PACKET, int(TIMEOUT * 1000))))
+            length = read_length(size - len(data))
+            data += bytes(self.transfer(lambda: self.handle.read(0x80 | BULK_ENDPOINT, length, int(TIMEOUT * 1000))))
         return data
 
 

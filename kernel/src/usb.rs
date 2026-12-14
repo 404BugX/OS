@@ -22,6 +22,8 @@ struct Device {
 }
 
 static DEVICE: Mutex<RefCell<Option<Device>>> = Mutex::new(RefCell::new(None));
+static mut RECEIVED: Ring<8192> = Ring::new();
+static mut SENDING: Ring<4096> = Ring::new();
 
 pub fn init() {
     let memory = cortex_m::singleton!(: [u32; 1024] = [0; 1024]).unwrap();
@@ -46,6 +48,8 @@ pub fn init() {
             )
             .unwrap(),
         owner: None,
+        received: unsafe { &mut *core::ptr::addr_of_mut!(RECEIVED) },
+        sending: unsafe { &mut *core::ptr::addr_of_mut!(SENDING) },
         pending: false,
         resetting: false,
         receiving: false,
@@ -82,17 +86,26 @@ pub fn computer() -> bool {
 
 pub fn read(owner: u32, buffer: &mut [u8]) -> Result<u32, Error> {
     transfer(owner, |interface| {
-        let length = interface.output.read(buffer)?;
-        interface.pending = false;
+        let mut length = interface.received.pop(buffer);
+        if interface.pending {
+            interface.take_packet();
+            length += interface.received.pop(&mut buffer[length..]);
+        }
+        if length == 0 && !buffer.is_empty() {
+            return Err(UsbError::WouldBlock);
+        }
         Ok(length)
     })
 }
 
 pub fn write(owner: u32, buffer: &[u8]) -> Result<u32, Error> {
     transfer(owner, |interface| {
-        interface
-            .input
-            .write(&buffer[..buffer.len().min(USB_PACKET_SIZE)])
+        let length = interface.sending.push(buffer);
+        interface.send_packet();
+        if length == 0 && !buffer.is_empty() {
+            return Err(UsbError::WouldBlock);
+        }
+        Ok(length)
     })
 }
 
@@ -185,6 +198,7 @@ impl Device {
     fn update_receiver(&mut self) {
         let ready = self.interface.owner.is_some()
             && !self.interface.pending
+            && self.interface.received.free() >= USB_PACKET_SIZE
             && !self.interface.resetting
             && self.usb.state() == UsbDeviceState::Configured;
         let registers = unsafe { &*stm32h725::OTG1_HS_DEVICE::ptr() };
@@ -209,6 +223,8 @@ struct Interface {
     input: EndpointIn<'static, UsbBus>,
     output: EndpointOut<'static, UsbBus>,
     owner: Option<u32>,
+    received: &'static mut Ring<8192>,
+    sending: &'static mut Ring<4096>,
     pending: bool,
     resetting: bool,
     receiving: bool,
@@ -226,15 +242,99 @@ impl UsbClass<UsbBus> for Interface {
 
     fn endpoint_out(&mut self, address: EndpointAddress) {
         if address == self.output.address() {
+            self.receiving = false;
             self.pending = true;
+            self.take_packet();
+        }
+    }
+
+    fn endpoint_in_complete(&mut self, address: EndpointAddress) {
+        if address == self.input.address() {
+            self.send_packet();
         }
     }
 
     fn reset(&mut self) {
         // The driver keeps its software OUT buffer across a bus reset.
         let _ = self.output.read(&mut [0; USB_PACKET_SIZE]);
+        self.received.clear();
+        self.sending.clear();
         self.pending = false;
         self.resetting = false;
         self.receiving = false;
+    }
+}
+
+impl Interface {
+    fn take_packet(&mut self) {
+        if !self.pending || self.received.free() < USB_PACKET_SIZE {
+            return;
+        }
+        let mut packet = [0; USB_PACKET_SIZE];
+        if let Ok(length) = self.output.read(&mut packet) {
+            self.received.push(&packet[..length]);
+        }
+        self.pending = false;
+    }
+
+    fn send_packet(&mut self) {
+        let mut packet = [0; USB_PACKET_SIZE];
+        let length = self.sending.peek(&mut packet);
+        if length > 0 && self.input.write(&packet[..length]).is_ok() {
+            self.sending.discard(length);
+        }
+    }
+}
+
+struct Ring<const N: usize> {
+    bytes: [u8; N],
+    start: usize,
+    length: usize,
+}
+
+impl<const N: usize> Ring<N> {
+    const fn new() -> Self {
+        Self {
+            bytes: [0; N],
+            start: 0,
+            length: 0,
+        }
+    }
+
+    fn free(&self) -> usize {
+        N - self.length
+    }
+
+    fn clear(&mut self) {
+        self.start = 0;
+        self.length = 0;
+    }
+
+    fn push(&mut self, data: &[u8]) -> usize {
+        let count = data.len().min(self.free());
+        for (index, &byte) in data[..count].iter().enumerate() {
+            self.bytes[(self.start + self.length + index) % N] = byte;
+        }
+        self.length += count;
+        count
+    }
+
+    fn peek(&self, buffer: &mut [u8]) -> usize {
+        let count = buffer.len().min(self.length);
+        for (index, byte) in buffer[..count].iter_mut().enumerate() {
+            *byte = self.bytes[(self.start + index) % N];
+        }
+        count
+    }
+
+    fn discard(&mut self, count: usize) {
+        self.start = (self.start + count) % N;
+        self.length -= count;
+    }
+
+    fn pop(&mut self, buffer: &mut [u8]) -> usize {
+        let count = self.peek(buffer);
+        self.discard(count);
+        count
     }
 }

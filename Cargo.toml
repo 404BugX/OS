@@ -9,7 +9,6 @@ members = [
     "apps/settings",
     "apps/solver",
     "apps/home",
-    "apps/usb",
     "apps/sequences",
     "apps/statistics",
     "apps/probability",
