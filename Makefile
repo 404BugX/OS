@@ -15,17 +15,27 @@ LIBRARY_ELF := $(BUILD)/graphite-ui.elf
 LIBRARY_SYMBOLS := $(BUILD)/graphite-ui.sym
 FIRMWARE_BIN := $(BUILD)/librecalc-firmware.bin
 FLASH_START := 0x90000000
-SHARED_EXPORTS := librecalc_ui_draw librecalc_ui_text_size librecalc_ui_key_text librecalc_i18n_lookup librecalc_float_parse librecalc_float_fmt
+SHARED_EXPORTS := librecalc_ui_draw librecalc_ui_text_size librecalc_ui_key_text librecalc_i18n_lookup librecalc_float_parse librecalc_float_fmt \
+	librecalc_cas_set_angle_mode librecalc_cas_eval librecalc_cas_assign librecalc_cas_from_eigenmath librecalc_cas_has_variables
 LAST_APPS := units settings usb
+TEST_PACKAGES := librecalc-numeric librecalc-eigenmath librecalc-math librecalc-i18n librecalc-abi \
+	graphite-ui graphite-plot librecalc-probability librecalc-statistics
 APPS := home $(filter-out home $(LAST_APPS),$(sort $(notdir $(wildcard apps/*)))) $(LAST_APPS)
 
-.PHONY: all bootloader kernel
+.PHONY: all bootloader kernel test clean
 
 all: bootloader kernel
 	python3 tools/pack_dfu.py $(BOOTLOADER_BIN) $(TRAMPOLINE_BIN) $(FIRMWARE_BIN) $(BUILD)/librecalc.dfu
 
 $(BUILD):
 	mkdir -p $@
+
+test:
+	cargo test --target $(shell rustc --print host-tuple) $(addprefix --package ,$(TEST_PACKAGES))
+
+clean:
+	rm -rf $(BUILD)
+	cargo clean
 
 bootloader: | $(BUILD)
 	cargo build --release --package librecalc-bootloader

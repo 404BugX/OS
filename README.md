@@ -37,6 +37,9 @@ This creates:
 
 Build only the bootloader with `make bootloader`, or builtin apps + the kernel with `make kernel`.
 
+Run the unit tests on your computer with `make test`. `make clean` removes `build/` and Cargo's
+`target/`.
+
 Use `build/librecalc-bootloader.dfu` to update the bootloader and call table together
 while keeping the external firmware.
 

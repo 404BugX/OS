@@ -602,3 +602,38 @@ pub fn factor_integer(input: &str) -> Option<String> {
     }
     Some(out)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn from_eigenmath_uses_calcul_notation() {
+        assert_eq!(from_eigenmath("2 3^(1/2)"), "2√3");
+        assert_eq!(from_eigenmath("pi"), "π");
+        assert_eq!(from_eigenmath("((1,2),(3,4))"), "[[1,2],[3,4]]");
+        assert_eq!(from_eigenmath("exp(1)"), "e");
+        assert_eq!(from_eigenmath("log(x)"), "ln(x)");
+        assert_eq!(from_eigenmath("arctan(x)"), "atan(x)");
+    }
+
+    #[test]
+    fn has_variables_ignores_constants_and_functions() {
+        assert!(has_variables("2x + 1"));
+        assert!(has_variables("y"));
+        assert!(!has_variables("1/2"));
+        assert!(!has_variables("e + i"));
+        assert!(!has_variables("sin(1)"));
+        assert!(!has_variables("2√3"));
+    }
+
+    #[test]
+    fn factor_integer_gives_prime_powers() {
+        assert_eq!(factor_integer("factor(360)").as_deref(), Some("2^3·3^2·5"));
+        assert_eq!(factor_integer("factor(97)").as_deref(), Some("97"));
+        assert_eq!(factor_integer("factor(1)").as_deref(), Some("1"));
+        assert_eq!(factor_integer("factor(x)"), None);
+        assert_eq!(factor_integer("factor(1000000000000)"), None);
+        assert_eq!(factor_integer("2+2"), None);
+    }
+}

@@ -2,7 +2,9 @@
 
 [Eigenmath](https://github.com/georgeweigt/eigenmath) by George Weigt, BSD 2-Clause
 (see `LICENSE`). It is Calcul's computer algebra system, through the
-`librecalc-eigenmath` crate (`math/eigenmath`).
+`librecalc-eigenmath` crate (`math/eigenmath`). It is linked once, into the shared
+library (`ui/library`); apps call it there, and its globals live in the last 512 bytes of the
+calling app's globals page (`tools/shared_ram.ld`).
 
 - `eigenmath.c` is generated from upstream's amalgamated `eigenmath.c` at commit
   `7fd263512b89458393cd3238fda05994af3efb67` (2026-11-28) by `port.py`. Don't edit it.
@@ -15,8 +17,9 @@
 - The `#include`s of the C library become `#include "port.h"`.
 - The sizes (`STACKSIZE`, `BLOCKSIZE`, `MAXBLOCKS`, `BUCKETSIZE`, `STRBUFLEN`) move to
   `port.h` and shrink to fit an app: about 75 KiB to start, plus up to 128 KiB of atoms.
-- An app's globals must fit in one 4 KiB page, so `stack`, `symtab`, `binding`,
-  `usrfunc` and `strbuf` become pointers, which `port.c` allocates.
+- The shared library's statics must fit in 512 bytes of the app's globals page, so
+  `stack`, `symtab`, `binding`, `usrfunc` and `strbuf` become pointers, which `port.c`
+  allocates.
 - The read-only tables become `const`, so they stay in flash.
 - `main`, `printbuf` and `readfile` are removed: `port.c` provides them.
 - `eval_nib` also stops when the C stack runs low (`port_stack_low`). Eigenmath runs on

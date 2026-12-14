@@ -8,7 +8,7 @@ publish = false
 [features]
 shared-library = []
 
-[target.'cfg(target_os = "none")'.dependencies]
+[dependencies]
 librecalc-abi.workspace = true
 
 [build-dependencies]

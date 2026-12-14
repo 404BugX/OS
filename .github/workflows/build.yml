@@ -13,6 +13,26 @@ env:
   ARM_TOOLCHAIN: "14.2.rel1"
 
 jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          targets: thumbv7em-none-eabihf
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: librecalc-test
+
+      - name: Test
+        run: make test
+        env:
+          RUSTFLAGS: -D warnings
+
   build:
     runs-on: ubuntu-24.04
     steps:
@@ -65,7 +85,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: [test, build]
     runs-on: ubuntu-latest
     environment: release
     permissions:

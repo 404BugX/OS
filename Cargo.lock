@@ -536,6 +536,7 @@ version = "0.1.0"
 dependencies = [
  "graphite-ui",
  "librecalc-abi",
+ "librecalc-eigenmath",
  "librecalc-i18n",
  "librecalc-numeric",
 ]

@@ -87,17 +87,19 @@ int tolower(int c) { return isupper(c) ? c + 32 : c; }
 
 // ---- stdlib.h ----
 
-static uint32_t seed = 1;
+// Stored XOR 1, so that it starts at 1 but lives in .bss: the shared library can't have .data.
+static uint32_t seed;
 
 int rand(void)
 {
-	seed = seed * 1103515245 + 12345;
-	return (seed >> 1) & RAND_MAX;
+	uint32_t next = (seed ^ 1) * 1103515245 + 12345;
+	seed = next ^ 1;
+	return (next >> 1) & RAND_MAX;
 }
 
 void srand(unsigned s)
 {
-	seed = s;
+	seed = s ^ 1;
 }
 
 // Insertion sort: Eigenmath sorts the terms of one expression, so n is small.

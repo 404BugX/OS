@@ -96,7 +96,8 @@ macro_rules! app {
         #[allow(non_upper_case_globals)]
         #[unsafe(no_mangle)]
         #[unsafe(link_section = ".rodata.app_name")]
-        static __app_name: [u8; concat!($name, "\0").len()] = *concat!($name, "\0").as_bytes().first_chunk().unwrap();
+        static __app_name: [u8; concat!($name, "\0").len()] =
+            *concat!($name, "\0").as_bytes().first_chunk().unwrap();
 
         #[allow(non_upper_case_globals)]
         #[unsafe(no_mangle)]
@@ -108,19 +109,23 @@ macro_rules! app {
         #[unsafe(link_section = ".rodata.app_flags")]
         static __app_flags: u32 = 0; // reserved
 
+        #[cfg(not(test))]
         #[unsafe(no_mangle)]
         extern "C" fn _start() -> ! {
             $crate::app::start($main)
         }
 
+        #[cfg(not(test))]
         #[panic_handler]
         fn panic(_: &core::panic::PanicInfo) -> ! {
             $crate::app::crash()
         }
 
+        #[cfg(not(test))]
         #[global_allocator]
         static ALLOCATOR: $crate::AppAllocator = $crate::AppAllocator::new();
 
+        #[cfg(not(test))]
         #[allow(non_upper_case_globals)]
         #[unsafe(no_mangle)]
         #[unsafe(link_section = ".data.app_heap")]
@@ -149,5 +154,10 @@ pub fn start(main: impl FnOnce() -> u32) -> ! {
 
 #[doc(hidden)]
 pub fn crash() -> ! {
-    unsafe { core::arch::asm!("udf #0", options(noreturn)) }
+    #[cfg(target_os = "none")]
+    unsafe {
+        core::arch::asm!("udf #0", options(noreturn))
+    }
+    #[cfg(not(target_os = "none"))]
+    panic!("app crashed")
 }

@@ -3,21 +3,27 @@
 #![no_std]
 
 pub use graphite_ui::*;
+extern crate librecalc_eigenmath;
 extern crate librecalc_i18n;
 extern crate librecalc_numeric;
 
-struct NoAllocator;
+use core::alloc::{GlobalAlloc, Layout};
+use librecalc_abi::app::APP_HEAP;
 
-unsafe impl core::alloc::GlobalAlloc for NoAllocator {
-    unsafe fn alloc(&self, _: core::alloc::Layout) -> *mut u8 {
-        core::ptr::null_mut()
+struct AppHeap;
+
+unsafe impl GlobalAlloc for AppHeap {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        unsafe { ((*APP_HEAP).alloc)(layout) }
     }
 
-    unsafe fn dealloc(&self, _: *mut u8, _: core::alloc::Layout) {}
+    unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
+        unsafe { ((*APP_HEAP).dealloc)(pointer, layout) }
+    }
 }
 
 #[global_allocator]
-static ALLOCATOR: NoAllocator = NoAllocator;
+static ALLOCATOR: AppHeap = AppHeap;
 
 #[panic_handler]
 fn panic(_: &core::panic::PanicInfo) -> ! {

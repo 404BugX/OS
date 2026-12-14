@@ -362,6 +362,12 @@ macro_rules! kernel_dispatch {
     }};
 }
 
+#[cfg(not(target_os = "none"))]
+pub(crate) fn call(_number: u32, _arguments: [u32; 4]) -> Result<u64, Error> {
+    Err(Error::ENOSYS)
+}
+
+#[cfg(target_os = "none")]
 pub(crate) fn call(number: u32, [a0, a1, a2, a3]: [u32; 4]) -> Result<u64, Error> {
     let (status, low, high): (i32, u32, u32);
     unsafe {

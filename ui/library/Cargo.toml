@@ -16,3 +16,4 @@ librecalc-i18n = { workspace = true, features = ["shared-library"] }
 graphite-ui = { workspace = true, features = ["shared-library"] }
 librecalc-abi.workspace = true
 librecalc-numeric = { workspace = true, features = ["shared-library"] }
+librecalc-eigenmath = { path = "../../math/eigenmath", features = ["shared-library"] }

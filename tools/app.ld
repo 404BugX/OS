@@ -6,6 +6,7 @@ ENTRY(_start)
 /* App globals live on one 4 KiB page at the start of AXI SRAM; the stack goes anywhere, see
    kernel/src/process.rs. */
 __app_ram = 0x24000000;
+INCLUDE tools/shared_ram.ld
 
 /* Separate segments, or the file would span the gap between flash and RAM. */
 PHDRS
@@ -55,7 +56,8 @@ SECTIONS
   __app_end = __data_load + SIZEOF(.data);
 }
 
-ASSERT(__bss_end <= __app_ram + 0x1000, "app globals outgrew their page");
+ASSERT(__app_ram + 0x1000 == __shared_ram_end, "tools/shared_ram.ld disagrees with __app_ram");
+ASSERT(__bss_end <= __shared_ram, "app globals outgrew their page (the end is the shared library's)");
 ASSERT(__app_heap == __app_ram, "the allocator table must start the app's globals: is app!() missing?");
 ASSERT(__app_name - __app_header == 40, "the app header is 10 words: is __app_flags missing?");
 ASSERT(__app_flash % 0x1000 == 0, "app flash address must be page aligned");

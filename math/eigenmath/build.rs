@@ -7,6 +7,10 @@ fn main() {
     for file in ["eigenmath.c", "port.c", "port.h"] {
         println!("cargo:rerun-if-changed={}", vendor.join(file).display());
     }
+    let shared_library = std::env::var_os("CARGO_FEATURE_SHARED_LIBRARY").is_some();
+    if std::env::var("CARGO_CFG_TARGET_OS").unwrap() != "none" || !shared_library {
+        return;
+    }
     cc::Build::new()
         .files([vendor.join("eigenmath.c"), vendor.join("port.c")])
         .include(&vendor)

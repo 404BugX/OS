@@ -25,9 +25,9 @@ fn lookup(lang: Lang, key: &str) -> Option<&'static Text> {
 }
 
 impl Lang {
-    #[cfg(target_os = "none")]
     pub fn current() -> Self {
-        let value = librecalc_abi::setting(librecalc_abi::setting::LANGUAGE).unwrap_or(Self::En as u32);
+        let value =
+            librecalc_abi::setting(librecalc_abi::setting::LANGUAGE).unwrap_or(Self::En as u32);
         Self::ALL.get(value as usize).copied().unwrap_or(Self::En)
     }
 
