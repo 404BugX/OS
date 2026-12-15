@@ -402,6 +402,9 @@
     ]
   },
   "grapher": {
+    "results": "Results",
+    "searching": "Searching…",
+    "tools": "Tools",
     "tabs": [
       "Functions",
       "Graph",
@@ -424,7 +427,7 @@
     "clear": "Clear",
     "see_graph": "See graph",
     "nothing": "No function to show",
-    "navigate": "Navigate",
+    "navigate": "Move view",
     "trace": "Trace",
     "lower": "Lower bound",
     "upper": "Upper bound",
@@ -435,13 +438,11 @@
     "integral": "Integral",
     "derivative": "Derivative",
     "window": "Window",
-    "calculate": "Calculate",
-    "not_found": "Nothing found in view",
+    "not_found": "No result within search limit",
     "move": "Move",
     "confirm": "Confirm",
     "cancel": "Cancel",
     "zoom": "Zoom",
-    "menu": "Menu",
     "intersect_with": "Intersection with",
     "auto": "Auto",
     "standard": "Standard",

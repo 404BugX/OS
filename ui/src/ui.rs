@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
-use crate::{Command, Font, Icon, Shape, color::*, draw, key_text, text_size};
+use crate::{Command, Font, Icon, Shape, color::*, draw, editor, key_text, text_size};
 use alloc::{string::String, vec::Vec};
 use librecalc_abi::{Error, setting};
 use librecalc_i18n::Lang;
@@ -82,6 +82,7 @@ enum Kind {
     Icon(Icon, i16),
     Image(&'static [u8], i16, i16),
     Shapes(Vec<Command>),
+    Math(editor::Drawing),
 }
 
 #[derive(Default)]
@@ -110,7 +111,7 @@ pub struct Ui {
     commands: Vec<Command>,
     targets: Vec<Rect>,
     modal: Option<core::ops::Range<usize>>,
-    layer: usize,
+    pub(crate) layer: usize,
     behind: Option<usize>,
     appear: Motion,
     scrolls: Vec<Motion>,
@@ -129,9 +130,13 @@ pub struct Ui {
     pub(crate) focusables: usize,
     keys: u64,
     pub(crate) held: u64,
+    /// When a held arrow or Backspace repeats next, and how often it repeated already.
+    repeat: (u64, u32),
     exit: Option<u32>,
     entrance: Option<i16>,
     failed: Option<(u32, Error)>,
+    pub(crate) math_input: Option<crate::widgets::MathInput>,
+    pub(crate) math_seen: bool,
 }
 
 pub struct Response {
@@ -204,7 +209,6 @@ pub fn run(mut app: impl FnMut(&mut Ui)) -> u32 {
         ..Ui::default()
     };
     let mut previous = Vec::new();
-    let mut repeat = 0;
     loop {
         ui.theme = if librecalc_abi::setting(setting::THEME) == Ok(1) {
             LIGHT
@@ -224,6 +228,24 @@ pub fn run(mut app: impl FnMut(&mut Ui)) -> u32 {
             ui.repaint_at,
         ) = (ui.theme.text, 0, 0, 0, SCREEN, false, u64::MAX);
         ui.commands.clear();
+        ui.math_seen = false;
+        if let Some(mut input) = ui.math_input.take() {
+            if input.field == ui.focus {
+                let before = input.editor.text();
+                ui.layer = input.layer;
+                input.editor.keys(&mut ui);
+                // Apps choose x/n/t before the generic field handles the remaining text.
+                let xnt = ui.keys & (1 << Key::XNT as u8);
+                ui.keys &= !xnt;
+                while let Some(text) = ui.typed(InputMode::Math) {
+                    input.editor.type_str(text);
+                }
+                ui.keys |= xnt;
+                ui.layer = 0;
+                input.dirty |= input.editor.text() != before;
+            }
+            ui.math_input = Some(input);
+        }
         let background = ui.theme.background;
         ui.column().background(background).show(|ui| {
             app(ui);
@@ -242,6 +264,9 @@ pub fn run(mut app: impl FnMut(&mut Ui)) -> u32 {
                 ui.failed = None;
             }
         });
+        if !ui.math_seen && ui.behind.is_none() {
+            ui.math_input = None;
+        }
         if let Some(code) = ui.exit {
             return code;
         }
@@ -353,30 +378,31 @@ pub fn run(mut app: impl FnMut(&mut Ui)) -> u32 {
         }
         core::mem::swap(&mut previous, &mut ui.commands);
 
-        ui.keys = next_keys(&mut ui.held, &mut repeat, ui.animating, ui.repaint_at);
+        ui.keys = next_keys(&mut ui.held, &mut ui.repeat, ui.animating, ui.repaint_at);
     }
 }
 
-fn next_keys(held: &mut u64, repeat: &mut u64, animating: bool, repaint_at: u64) -> u64 {
-    const ARROWS: u64 = 0b1111;
+/// The keys pressed next. Arrows and Backspace repeat while held: after 400 ms, then every 80 ms.
+pub fn next_keys(held: &mut u64, repeat: &mut (u64, u32), animating: bool, repaint_at: u64) -> u64 {
+    const REPEATING: u64 = 0b1111 | 1 << Key::Backspace as u8;
     let deadline = librecalc_abi::uptime()
         .unwrap_or(0)
         .saturating_add(1_000_000)
         .min(repaint_at);
     loop {
         let now = librecalc_abi::uptime().unwrap_or(0);
-        let timeout = match *held & ARROWS {
+        let timeout = match *held & REPEATING {
             _ if animating => 0,
             0 => deadline.saturating_sub(now) as u32,
-            _ => deadline.min(*repeat).saturating_sub(now) as u32,
+            _ => deadline.min(repeat.0).saturating_sub(now) as u32,
         };
         let keys = librecalc_abi::wait_event(*held, timeout).unwrap_or(*held);
         let after = librecalc_abi::uptime().unwrap_or(0);
         let mut pressed = keys & !*held;
-        if pressed & ARROWS != 0 {
-            *repeat = after + 400_000;
-        } else if keys & ARROWS != 0 && after >= *repeat {
-            (pressed, *repeat) = (keys & ARROWS, after + 80_000);
+        if pressed & REPEATING != 0 {
+            *repeat = (after + 400_000, 0);
+        } else if keys & REPEATING != 0 && after >= repeat.0 {
+            (pressed, *repeat) = (keys & REPEATING, (after + 80_000, repeat.1 + 1));
         }
         // A modifier turning off presses nothing, but the status bar still has to show it.
         let modifiers = keys >> Key::ShiftOn as u8 != *held >> Key::ShiftOn as u8;
@@ -483,6 +509,37 @@ impl Ui {
         self.push(Kind::Shapes(shapes)).width(width).height(height)
     }
 
+    pub fn math_editor(
+        &mut self,
+        label: &str,
+        placeholder: &str,
+        editor: &editor::Editor,
+    ) -> Response {
+        let focused = self.focusables == self.focus;
+        let style = editor::Style {
+            text: self.theme.text,
+            faint: self.theme.secondary,
+            accent: self.theme.accent,
+            input: true,
+        };
+        let drawing = if focused {
+            editor.draw(&style)
+        } else {
+            editor::draw(&editor.root, None, &style)
+        };
+        let secondary = self.theme.secondary;
+        self.item(|ui| {
+            if !label.is_empty() {
+                ui.text(label).color(secondary);
+            }
+            if editor.root.is_empty() && !focused {
+                ui.text(placeholder).color(secondary);
+            } else {
+                ui.push(Kind::Math(drawing)).grow(1);
+            }
+        })
+    }
+
     pub fn spacer(&mut self) {
         self.column().grow(1);
     }
@@ -501,6 +558,11 @@ impl Ui {
     /// while they apply to the next press. `pressed` is only true for the frame of a press.
     pub fn held(&self, key: Key) -> bool {
         key.is_pressed(self.held)
+    }
+
+    /// How often the arrow or Backspace held down has repeated, 0 on its press.
+    pub fn repeats(&self) -> u32 {
+        self.repeat.1
     }
 
     pub fn take(&mut self, key: Key) -> bool {
@@ -547,6 +609,7 @@ impl Ui {
 
     pub fn set_focus(&mut self, focus: usize) {
         (self.focus, self.motion) = (focus, 0);
+        self.math_input = None;
         self.scrolls.clear();
         self.motions.clear();
     }
@@ -718,6 +781,10 @@ impl Ui {
         let widest = sizes.clone().map(|size| size.width).max().unwrap_or(0);
         let tallest = sizes.clone().map(|size| size.height).max().unwrap_or(0);
         let size = match element.kind {
+            Kind::Math(ref drawing) => Rect {
+                height: drawing.height,
+                ..Rect::default()
+            },
             Kind::Text(ref text, font) => text_size(text, font),
             Kind::Icon(_, size) => Rect {
                 width: size,
@@ -815,7 +882,14 @@ impl Ui {
                 color,
                 Shape::Image(data, radius),
             ),
-            Kind::Shapes(ref shapes) => {
+            Kind::Shapes(_) | Kind::Math(_) => {
+                let (shapes, offset) = match kind {
+                    Kind::Shapes(shapes) => (shapes, 0),
+                    Kind::Math(drawing) => {
+                        (&drawing.shapes, (drawing.caret + 2 - rect.width).max(0))
+                    }
+                    _ => unreachable!(),
+                };
                 let (left, top) = (rect.x.max(clip.x), rect.y.max(clip.y));
                 let clip = Rect {
                     x: left,
@@ -825,7 +899,7 @@ impl Ui {
                 };
                 for shape in shapes {
                     let rect = Rect {
-                        x: rect.x + shape.rect.x,
+                        x: rect.x + shape.rect.x - offset,
                         y: rect.y + shape.rect.y,
                         ..shape.rect
                     };

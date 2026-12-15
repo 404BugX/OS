@@ -9,12 +9,15 @@ use n0120_hardware::{
 
 extern crate alloc;
 
-mod editor;
 mod saved;
 
 use alloc::{format, string::String, vec};
-use editor::{Editor, Item, Style};
-use graphite_ui::{Command, Icon, Shape, color::*, shared};
+use graphite_ui::{
+    Command, Icon, Shape,
+    color::*,
+    editor::{self, Editor, Item, Style},
+    shared,
+};
 use librecalc_abi::setting;
 use librecalc_eigenmath as eigenmath;
 use librecalc_math::AngleMode;
@@ -129,6 +132,7 @@ fn main() -> u32 {
             } else {
                 input = Editor::default()
             }
+        } else if selected.is_none() && input.keys(ui) {
         } else if ui.take(Key::Left) {
             if shift {
                 input.home(false)
@@ -187,14 +191,7 @@ fn main() -> u32 {
                 if input.root.is_empty() && ["+", "-", "*", "/", "^"].contains(&typed) {
                     input.type_str("Ans");
                 }
-                if typed == "root(" {
-                    input.node(editor::Kind::Root, 0);
-                } else {
-                    input.type_str(typed);
-                    if typed == "^2" {
-                        input.horizontal(true);
-                    }
-                }
+                input.type_str(typed);
             }
         }
 
@@ -318,21 +315,7 @@ fn main() -> u32 {
                     };
                     ui.shapes(308, shown, shapes).radius(10).focusable();
                 }
-                ui.row()
-                    .focusable()
-                    .background(theme.surface)
-                    .radius(10)
-                    .padding(10, 8)
-                    .show(|ui| {
-                        let drawing = input.draw(&style(theme.text, true));
-                        // Keeps the cursor in view.
-                        let scroll = (drawing.caret - 284).max(0);
-                        ui.shapes(
-                            288,
-                            drawing.height,
-                            editor::moved(drawing.shapes, -scroll, 0).collect(),
-                        );
-                    });
+                ui.math_editor("", "", &input);
             });
         });
 

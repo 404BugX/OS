@@ -4,6 +4,20 @@ use crate::{Align, Font, Icon, Response, Theme, Ui, text_size};
 use alloc::string::String;
 use n0120_hardware::keyboard::{InputMode, Key};
 
+pub(crate) struct MathInput {
+    pub field: usize,
+    pub layer: usize,
+    pub value: String,
+    pub editor: crate::editor::Editor,
+    pub dirty: bool,
+}
+
+#[derive(Default)]
+pub struct Tabs {
+    pub selected: usize,
+    pub active: bool,
+}
+
 pub struct Change<T>(pub Option<T>);
 
 impl<T> Change<T> {
@@ -91,17 +105,35 @@ impl Ui {
             });
     }
 
-    pub fn tabs(&mut self, labels: &[&str], selected: usize) -> Change<usize> {
+    pub fn tabs(&mut self, labels: &[&str], tabs: &mut Tabs) -> Change<usize> {
         let count = labels.len();
         if count == 0 {
             return Change(None);
         }
+        let selected = tabs.selected;
         let mut next = selected.min(count - 1);
-        for (key, step) in [(Key::Right, 1), (Key::Left, count - 1)] {
-            if self.take(key) {
-                next = (next + step) % count;
+        if tabs.active {
+            if self.take(Key::Back) || self.focus == 0 && self.take(Key::Up) {
+                tabs.active = false;
+                self.set_focus(0);
             }
+        } else {
+            self.focus = 0;
+            if self.take(Key::Back) {
+                self.exit(0);
+            }
+            for (key, step) in [(Key::Right, 1), (Key::Left, count - 1)] {
+                if self.take(key) {
+                    next = (next + step) % count;
+                }
+            }
+            if self.take(Key::Down) || self.take(Key::OK) || self.take(Key::EXE) {
+                tabs.active = true;
+                self.set_focus(0);
+            }
+            self.take(Key::Up);
         }
+        tabs.selected = next;
         let Theme {
             accent,
             background,
@@ -109,27 +141,26 @@ impl Ui {
             secondary,
             ..
         } = self.theme;
-        self.row()
-            .padding(12, 4)
-            .gap(8)
-            .align(Align::Center)
-            .show(|ui| {
-                for (index, label) in labels.iter().enumerate() {
-                    let (bg, fg) = if index == next {
-                        (accent, background)
-                    } else {
-                        (surface, secondary)
-                    };
-                    ui.row()
-                        .background(bg)
-                        .radius(8)
-                        .padding(10, 4)
-                        .align(Align::Center)
-                        .show(|ui| {
-                            ui.text(label).font(Font::SmallStrong).color(fg);
-                        });
-                }
-            });
+        let accent = if tabs.active { secondary } else { accent };
+        let bar = self.row().padding(12, 4).gap(8).align(Align::Center);
+        let bar = if tabs.active { bar } else { bar.focusable() };
+        bar.show(|ui| {
+            for (index, label) in labels.iter().enumerate() {
+                let (bg, fg) = if index == next {
+                    (accent, background)
+                } else {
+                    (surface, secondary)
+                };
+                ui.row()
+                    .background(bg)
+                    .radius(8)
+                    .padding(10, 4)
+                    .align(Align::Center)
+                    .show(|ui| {
+                        ui.text(label).font(Font::SmallStrong).color(fg);
+                    });
+            }
+        });
         Change((next != selected).then_some(next))
     }
 
@@ -263,64 +294,44 @@ impl Ui {
         Change(Some(next))
     }
 
-    /// A field for a number or an expression, typed as in the calculation app (`sin(`, `√`, `π`,
-    /// `^2`): its text is what `librecalc_numeric::parse` reads. `label` is shown before it
-    /// (`f(x)=`), `placeholder` while it is empty. BACKSPACE erases a whole `sin(` at once;
-    /// SHIFT + BACKSPACE (or CLEAR) empties it. Copy and paste work as in `text_field`.
+    /// Calculation's structured editor, with cursor state retained for the focused field.
     pub fn math_field(&mut self, label: &str, placeholder: &str, value: &str) -> Change<String> {
-        let Theme {
-            secondary, accent, ..
-        } = self.theme;
-        let focused = self.focusables == self.focus;
-        let response = self.item(|ui| {
-            ui.row().gap(1).align(Align::Center).show(|ui| {
-                if !label.is_empty() {
-                    ui.text(label).color(secondary);
-                    ui.column().width(4);
-                }
-                if !value.is_empty() {
-                    ui.text(value);
-                }
-                if focused {
-                    ui.column().width(1).height(16).background(accent);
-                }
-                if value.is_empty() && !focused {
-                    ui.text(placeholder).color(secondary);
-                }
-            });
-        });
-        if !response.focused {
+        let field = self.focusables;
+        if field != self.focus {
+            self.math_editor(label, placeholder, &crate::editor::Editor::from(value));
             return Change(None);
         }
-        let mut next = String::from(value);
-        if self.take_copy() {
-            crate::shared::copy(value);
-        }
-        if let Some(pasted) = self.take_paste() {
-            next.push_str(&pasted);
-            return Change(Some(next));
-        }
-        if self.take(Key::Backspace) {
-            if self.held(Key::ShiftOn) {
-                next.clear();
-            } else {
-                let functions = [
-                    "asin(", "acos(", "atan(", "sin(", "cos(", "tan(", "ln(", "log(", "exp(",
-                    "root(", "Ans", "10^",
-                ];
-                match functions.iter().find(|f| next.ends_with(*f)) {
-                    Some(f) => next.truncate(next.len() - f.len()),
-                    None => _ = next.pop(),
-                }
-            }
-            return Change((next != value).then_some(next));
-        }
-        let mut typed = false;
+        let mut input = self
+            .math_input
+            .take()
+            .filter(|input| {
+                input.field == field && input.layer == self.layer && input.value == value
+            })
+            .unwrap_or_else(|| MathInput {
+                field,
+                layer: self.layer,
+                value: value.into(),
+                editor: crate::editor::Editor::from(value),
+                dirty: false,
+            });
+        let before = input.editor.text();
+        input.editor.keys(self);
         while let Some(text) = self.typed(InputMode::Math) {
-            next.push_str(text);
-            typed = true;
+            input.editor.type_str(text);
         }
-        Change(typed.then_some(next))
+        input.dirty |= input.editor.text() != before;
+        self.math_editor(label, placeholder, &input.editor);
+        let next = input
+            .dirty
+            .then(|| input.editor.text())
+            .filter(|text| text != value);
+        if let Some(text) = &next {
+            input.value = text.clone();
+        }
+        input.dirty = false;
+        self.math_seen = true;
+        self.math_input = Some(input);
+        Change(next)
     }
 
     pub fn dialog(&mut self, title: &str, message: &str, buttons: &[&str]) -> Change<usize> {
@@ -376,7 +387,7 @@ impl Ui {
         back
     }
 
-    fn item(&mut self, content: impl FnOnce(&mut Ui)) -> Response {
+    pub(crate) fn item(&mut self, content: impl FnOnce(&mut Ui)) -> Response {
         let surface = self.theme.surface;
         let row = self.row().focusable().background(surface).radius(10);
         row.padding(10, 8)

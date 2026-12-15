@@ -13,6 +13,7 @@ pub fn roots(
     let step = (b - a) / samples as f64;
     let mut found = Vec::new();
     let (mut x0, mut y0) = (a, f(a));
+    let mut previous: Option<(f64, f64)> = None;
     if y0 == 0.0 {
         found.push(a);
     }
@@ -32,15 +33,40 @@ pub fn roots(
                 found.push(root);
             }
         }
+        if let Some((x_left, y_left)) = previous {
+            if y_left.is_finite()
+                && y0.is_finite()
+                && y1.is_finite()
+                && y0 != 0.0
+                && (y_left < 0.0) == (y0 < 0.0)
+                && (y0 < 0.0) == (y1 < 0.0)
+                && libm::fabs(y0) < libm::fabs(y_left)
+                && libm::fabs(y0) < libm::fabs(y1)
+            {
+                // A root can touch the axis without changing sign.
+                let root = golden(&mut |x| libm::fabs(f(x)), x_left, x1);
+                let y = f(root);
+                if y.is_finite() && libm::fabs(y) <= 1e-12 * libm::fabs(y0) {
+                    found.push(root);
+                }
+            }
+        }
+        previous = Some((x0, y0));
         (x0, y0) = (x1, y1);
     }
+    found.sort_by(f64::total_cmp);
     found.dedup_by(|a, b| libm::fabs(*a - *b) <= libm::fabs(step) * 1e-3);
     found
 }
 
 pub fn bisect(f: &mut dyn FnMut(f64) -> f64, mut a: f64, mut b: f64, mut fa: f64) -> f64 {
     for _ in 0..200 {
-        let m = 0.5 * (a + b);
+        // Splitting at 0 first finds a root there exactly, not at 1E-61.
+        let m = if a.min(b) < 0.0 && 0.0 < a.max(b) {
+            0.0
+        } else {
+            0.5 * (a + b)
+        };
         if m <= a.min(b) || m >= a.max(b) {
             break;
         }
@@ -90,6 +116,8 @@ pub fn extrema(
 
 pub fn golden(f: &mut dyn FnMut(f64) -> f64, mut a: f64, mut b: f64) -> f64 {
     const R: f64 = 0.618_033_988_749_894_8;
+    // A flat minimum (1 + x² is 1 within 1E-8 of 0) ends anywhere; prefer 0 when it is as low.
+    let zero = a <= 0.0 && 0.0 <= b;
     let (mut c, mut d) = (b - R * (b - a), a + R * (b - a));
     let (mut fc, mut fd) = (f(c), f(d));
     for _ in 0..100 {
@@ -106,7 +134,8 @@ pub fn golden(f: &mut dyn FnMut(f64) -> f64, mut a: f64, mut b: f64) -> f64 {
             fd = f(d);
         }
     }
-    0.5 * (a + b)
+    let x = 0.5 * (a + b);
+    if zero && f(0.0) <= f(x) { 0.0 } else { x }
 }
 
 pub fn integral(f: &mut dyn FnMut(f64) -> f64, a: f64, b: f64) -> f64 {

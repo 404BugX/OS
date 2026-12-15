@@ -48,8 +48,7 @@ enum Focused {
 
 struct App {
     sequences: Sequences,
-    tab: usize,
-    active: bool,
+    tabs: graphite_ui::Tabs,
     dirty: bool,
     focus: usize,
     end: i64,
@@ -67,8 +66,7 @@ fn main() -> u32 {
     });
     let mut app = App {
         sequences: Sequences::new(definitions),
-        tab: 0,
-        active: false,
+        tabs: graphite_ui::Tabs::default(),
         dirty: false,
         focus: 0,
         end,
@@ -112,26 +110,13 @@ impl App {
     fn frame(&mut self, ui: &mut Ui) {
         let s = Lang::current();
         let open = !matches!(self.dialog, Dialog::None);
-        let back = !open && ui.take(Key::Back);
+        let back = !open && ui.pressed(Key::Back);
         // Saved when the user moves on from what they typed, and before HOME closes the app.
         if self.dirty && (ui.held(Key::Home) || back || ui.focus != self.focus) {
             self.save();
         }
         self.focus = ui.focus;
-        let inside = if self.tab == 0 {
-            ui.focus != 0
-        } else {
-            self.active
-        };
-        if back {
-            if !inside {
-                ui.exit(0);
-            } else if self.tab == 0 {
-                ui.set_focus(0);
-            }
-            self.active = false;
-        }
-        let inside = inside && !back;
+        let inside = self.tabs.active;
         let (left, right) = if inside && !open {
             (ui.take(Key::Left), ui.take(Key::Right))
         } else {
@@ -144,26 +129,10 @@ impl App {
             s.t("sequences.table"),
             s.t("sequences.graph"),
         ];
-        let mut tab = self.tab;
-        let mut bar = ui.row().radius(10);
-        if !(self.tab != 0 && self.active) {
-            bar = bar.focusable();
-        }
-        let clicked = bar
-            .show(|ui| ui.tabs(&labels, tab).on_change(|next| tab = next))
-            .clicked;
-        if tab != self.tab {
-            self.tab = tab;
-            self.active = false;
-        } else if !inside && !open {
-            if self.tab == 0 && clicked {
-                ui.set_focus(1);
-            } else if self.tab != 0 && (clicked || ui.take(Key::Down)) {
-                self.active = true;
-            }
-        }
+        ui.tabs(&labels, &mut self.tabs);
+        let inside = self.tabs.active;
 
-        match self.tab {
+        match self.tabs.selected {
             0 => {
                 let focused = self.list(ui, s, left, right);
                 let hints: &[(&str, &str)] = if !inside {
@@ -190,7 +159,7 @@ impl App {
             }
             1 => {
                 self.table(ui, s);
-                if self.active {
+                if self.tabs.active {
                     ui.hints(&[
                         ("^ v", s.t("sequences.scroll")),
                         ("Back", s.t("sequences.tabs")),
@@ -226,7 +195,7 @@ impl App {
         let (secondary, focus) = (ui.theme.secondary, ui.focus);
         let kinds = s.list("sequences.kinds");
         let (mut changed, mut focused, mut dialog) = (false, Focused::Choice, None);
-        let mut index = 1;
+        let mut index = usize::from(!self.tabs.active);
         let sequences = &mut self.sequences;
         ui.column()
             .scroll()
@@ -351,7 +320,7 @@ impl App {
         let Some(first) = defined.iter().map(|&q| self.sequences.start(q)).min() else {
             return Self::none(ui, s);
         };
-        if self.active {
+        if self.tabs.active {
             if ui.take(Key::Up) {
                 self.row -= 1;
             } else if ui.take(Key::Down) {
@@ -387,7 +356,7 @@ impl App {
             });
             for n in self.top..self.top + TABLE_ROWS {
                 let mut line = ui.row().height(20).radius(6).align(Align::Center);
-                if self.active && n == self.row {
+                if self.tabs.active && n == self.row {
                     line = line.background(theme.track);
                 } else if n % 2 == 0 {
                     line = line.background(theme.surface);
@@ -421,7 +390,7 @@ impl App {
         }
         let (mut q, mut n) = self.trace;
         let mut at = defined.iter().position(|&d| d == q).unwrap_or(0);
-        if self.active {
+        if self.tabs.active {
             n += i64::from(right) - i64::from(left);
             if ui.take(Key::Down) {
                 at = (at + 1) % defined.len();
@@ -455,7 +424,7 @@ impl App {
             window.fit(points.iter().map(|p| (p.1, p.2)));
             window
         });
-        if self.active {
+        if self.tabs.active {
             let (x, y) = if value.is_finite() {
                 (n as f64, value)
             } else {
@@ -492,7 +461,7 @@ impl App {
                 previous = pixel;
             }
         }
-        if self.active && value.is_finite() {
+        if self.tabs.active && value.is_finite() {
             plot.cursor(COLORS[q], n as f64, value);
         }
         ui.shapes(320, GRAPH_HEIGHT, plot.finish());
@@ -505,7 +474,7 @@ impl App {
                 let text = format!("{}({n}) = {}", NAMES[q], fit(value, 120, Font::BodyStrong));
                 ui.text(&text).font(Font::BodyStrong).color(COLORS[q]);
                 ui.spacer();
-                let hints: &[(&str, &str)] = if self.active {
+                let hints: &[(&str, &str)] = if self.tabs.active {
                     &[
                         ("+ -", s.t("sequences.zoom")),
                         ("OK", s.t("sequences.last")),

@@ -6,11 +6,12 @@ extern crate alloc;
 use alloc::string::String;
 use n0120_hardware::Rect;
 
+pub mod editor;
 pub mod shared;
 mod ui;
 mod widgets;
-pub use ui::{Align, Response, Theme, Ui, run};
-pub use widgets::Change;
+pub use ui::{Align, Response, Theme, Ui, next_keys, run};
+pub use widgets::{Change, Tabs};
 
 include!(concat!(env!("OUT_DIR"), "/assets.rs"));
 pub const fn app_icon(icon: Icon, color: u16) -> u32 {

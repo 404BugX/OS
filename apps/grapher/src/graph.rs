@@ -63,6 +63,9 @@ pub struct Graph {
     selected: usize,
     cursor: f64,
     outcome: Option<Outcome>,
+    analysis: Option<(Kind, usize)>,
+    /// The direction (-1, 0, 1), radius and widenings of the search for the next result.
+    search: Option<(i32, f64, u32)>,
     bound: Option<Option<f64>>,
     typed: String,
     menu: Menu,
@@ -87,6 +90,8 @@ impl Graph {
             selected: 0,
             cursor: f64::NAN,
             outcome: None,
+            analysis: None,
+            search: None,
             bound: None,
             typed: String::new(),
             menu: Menu::None,
@@ -121,6 +126,7 @@ impl Graph {
             self.cursor = self.window.x_at(f64::from(WIDTH / 2), WIDTH);
         }
         (self.bound, self.outcome) = (None, None);
+        (self.analysis, self.search) = (None, None);
     }
 
     /// Handles the keys of the graph. True to go back to the tabs; `changed` is set when the
@@ -133,10 +139,18 @@ impl Graph {
         let [left, right, up, down] =
             [Key::Left, Key::Right, Key::Up, Key::Down].map(|key| ui.take(key));
         let step = i32::from(right) - i32::from(left);
+        // A held arrow speeds the cursor up: twice as far every 6 repeats, up to 16 pixels.
+        let pixels = step << (ui.repeats() / 6).min(4);
+        if self.search.is_some() {
+            if ui.take(Key::Back) {
+                (self.search, self.analysis) = (None, None);
+            }
+            return false;
+        }
         if let Some(lower) = self.bound {
             if step != 0 {
                 self.typed.clear();
-                self.step(functions, step);
+                self.step(functions, pixels);
             }
             if ui.take(Key::Backspace) {
                 self.typed.pop();
@@ -168,7 +182,10 @@ impl Graph {
             return false;
         }
         if ui.take(Key::Back) {
-            return true;
+            // Back puts a result away before it leaves the graph.
+            let leave = self.analysis.is_none() && self.outcome.is_none();
+            (self.analysis, self.outcome) = (None, None);
+            return leave;
         }
         if ui.take(Key::Var) {
             self.open_window_menu();
@@ -184,8 +201,12 @@ impl Graph {
         };
         if self.tracing(functions) {
             if step != 0 {
-                self.outcome = None;
-                self.step(functions, step);
+                if let Some((kind, other)) = self.analysis {
+                    self.calculate(kind, other, step);
+                } else {
+                    self.outcome = None;
+                    self.step(functions, pixels);
+                }
             }
             if up || down {
                 let list = functions.plotted_list();
@@ -196,6 +217,7 @@ impl Graph {
                 let next = if up { at + list.len() - 1 } else { at + 1 } % list.len();
                 self.selected = list[next];
                 self.outcome = None;
+                self.analysis = None;
                 self.follow(functions);
             }
             if let Some(factor) = zoom {
@@ -260,9 +282,26 @@ impl Graph {
         }
     }
 
-    fn calculate(&mut self, functions: &Functions, kind: Kind, other: usize) {
-        let selected = self.selected;
-        let Window { x_min, x_max, .. } = self.window;
+    fn calculate(&mut self, kind: Kind, other: usize, direction: i32) {
+        self.trace = true;
+        (self.analysis, self.outcome) = (Some((kind, other)), None);
+        self.search = Some((direction, 0.5 * (self.window.x_max - self.window.x_min), 0));
+    }
+
+    /// Searches around the cursor once per frame, twice as far each time, so Back can cancel.
+    fn search_step(&mut self, functions: &Functions) {
+        let (Some((kind, other)), Some((direction, radius, widened))) =
+            (self.analysis, self.search.take())
+        else {
+            return;
+        };
+        let (selected, origin) = (self.selected, self.cursor);
+        let tolerance = 1e-7 * (1.0 + libm::fabs(origin));
+        let (x_min, x_max) = match direction {
+            -1 => (origin - radius, origin + tolerance),
+            1 => (origin - tolerance, origin + radius),
+            _ => (origin - radius, origin + radius),
+        };
         let mut f = |x: f64| functions.eval(selected, x);
         let samples = WIDTH as usize;
         let found: Vec<(f64, f64)> = match kind {
@@ -282,19 +321,35 @@ impl Graph {
                     .collect()
             }
         };
-        // The next one right of the cursor, so that asking again moves on; else the last one.
-        let half = 0.5 * (x_max - x_min) / f64::from(WIDTH);
         let pick = found
             .iter()
-            .find(|point| point.0 > self.cursor + half)
-            .or(found.last());
-        self.outcome = Some(match pick {
-            Some(&(x, y)) => {
-                self.cursor = x;
-                Outcome::Point(kind, x, y)
+            .filter(|&&(x, y)| {
+                x.is_finite()
+                    && y.is_finite()
+                    && (direction == 0 || (x - origin) * f64::from(direction) > tolerance)
+            })
+            .min_by(|a, b| libm::fabs(a.0 - origin).total_cmp(&libm::fabs(b.0 - origin)));
+        if let Some(&(x, y)) = pick {
+            self.cursor = x;
+            self.outcome = Some(Outcome::Point(kind, x, y));
+            let Window {
+                x_min,
+                x_max,
+                y_min,
+                y_max,
+            } = self.window;
+            if !(x >= x_min && x <= x_max && y >= y_min && y <= y_max) {
+                let (half_x, half_y) = ((x_max - x_min) / 2.0, (y_max - y_min) / 2.0);
+                let window = Window::new(x - half_x, x + half_x, y - half_y, y + half_y);
+                if window.is_valid() {
+                    self.window = window;
+                }
             }
-            None => Outcome::Missing,
-        });
+        } else if widened < 24 && x_min.is_finite() && x_max.is_finite() {
+            self.search = Some((direction, 2.0 * radius, widened + 1));
+        } else {
+            self.outcome = Some(Outcome::Missing);
+        }
     }
 
     fn open_window_menu(&mut self) {
@@ -335,8 +390,13 @@ impl Graph {
         (self.samples.window, self.samples.revision) = (window, functions.revision);
     }
 
-    pub fn show(&mut self, ui: &mut Ui, functions: &Functions, inside: bool) {
+    pub fn show(&mut self, ui: &mut Ui, functions: &Functions, inside: bool, changed: &mut bool) {
         let s = Lang::current();
+        let before = self.window;
+        self.search_step(functions);
+        if self.search.is_some() {
+            ui.repaint_after(1);
+        }
         self.refresh(functions);
         let window = self.window;
         let samples = &self.samples.values;
@@ -392,7 +452,9 @@ impl Graph {
         let (text_color, secondary) = (ui.theme.text, ui.theme.secondary);
         let name = format!("{}(x)", NAMES[selected]);
         let at = |x: f64, y: f64| format!("x={}  y={}", show(x, DIGITS), show(y, DIGITS));
-        let parts: Vec<(String, u16)> = if !tracing {
+        let parts: Vec<(String, u16)> = if self.search.is_some() {
+            [(s.t("grapher.searching").into(), ui.theme.accent)].into()
+        } else if !tracing {
             let Window {
                 x_min,
                 x_max,
@@ -444,7 +506,11 @@ impl Graph {
                 ]
                 .into(),
                 Some(Outcome::Missing) => [(s.t("grapher.not_found").into(), RED_500)].into(),
-                None => [(name, color), (at(self.cursor, y), text_color)].into(),
+                None => [
+                    (format!("{} {name}", s.t("grapher.trace")), color),
+                    (at(self.cursor, y), text_color),
+                ]
+                .into(),
             }
         };
         let top = HEIGHT - BAND;
@@ -466,27 +532,33 @@ impl Graph {
             x += size.width + 8;
         }
         ui.shapes(WIDTH, HEIGHT, plot.finish());
+        *changed |= self.window != before;
     }
 
-    pub fn hints(&self, functions: &Functions) -> [(&'static str, &'static str); 3] {
-        if self.bound.is_some() {
+    pub fn hints(&self) -> Vec<(&'static str, &'static str)> {
+        if self.search.is_some() {
+            [("Back", "grapher.cancel")].into()
+        } else if self.analysis.is_some() {
+            [
+                ("←→", "grapher.results"),
+                ("+-", "grapher.zoom"),
+                ("Back", "grapher.trace"),
+            ]
+            .into()
+        } else if self.bound.is_some() {
             [
                 ("←→", "grapher.move"),
                 ("OK", "grapher.confirm"),
                 ("Back", "grapher.cancel"),
             ]
-        } else if self.tracing(functions) {
-            [
-                ("OK", "grapher.calculate"),
-                ("Var", "grapher.window"),
-                ("Back", "grapher.back_tabs"),
-            ]
+            .into()
         } else {
             [
+                ("Toolbox", "grapher.tools"),
                 ("+-", "grapher.zoom"),
-                ("OK", "grapher.menu"),
                 ("Back", "grapher.back_tabs"),
             ]
+            .into()
         }
     }
 
@@ -519,10 +591,12 @@ impl Graph {
                 } else {
                     keys.len()
                 };
-                if let Some(picked) = picker(ui, s.t("grapher.calculate"), &items, 2) {
+                if let Some(picked) = picker(ui, s.t("grapher.tools"), &items, 2) {
                     self.menu = Menu::None;
                     if let Some(picked) = picked {
                         self.pick(functions, picked + offset);
+                        // A menu opened from this one starts at its first item.
+                        ui.set_focus(0);
                     }
                 }
             }
@@ -540,7 +614,7 @@ impl Graph {
                 if let Some(picked) = picker(ui, s.t("grapher.intersect_with"), &items, 3) {
                     self.menu = Menu::None;
                     if let Some(picked) = picked {
-                        self.calculate(functions, Kind::Intersection, others[picked]);
+                        self.calculate(Kind::Intersection, others[picked], 0);
                     }
                 }
             }
@@ -551,10 +625,11 @@ impl Graph {
 
     fn pick(&mut self, functions: &Functions, item: usize) {
         self.outcome = None;
+        self.analysis = None;
         match item {
-            0 => self.calculate(functions, Kind::Root, 0),
-            1 => self.calculate(functions, Kind::Minimum, 0),
-            2 => self.calculate(functions, Kind::Maximum, 0),
+            0 => self.calculate(Kind::Root, 0, 0),
+            1 => self.calculate(Kind::Minimum, 0, 0),
+            2 => self.calculate(Kind::Maximum, 0, 0),
             3 => {
                 let others: Vec<usize> = functions
                     .plotted_list()
@@ -563,7 +638,7 @@ impl Graph {
                     .collect();
                 match others[..] {
                     [] => self.outcome = Some(Outcome::Missing),
-                    [other] => self.calculate(functions, Kind::Intersection, other),
+                    [other] => self.calculate(Kind::Intersection, other, 0),
                     _ => self.menu = Menu::Intersect,
                 }
             }

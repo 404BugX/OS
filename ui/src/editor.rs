@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+use crate::{Command, Font, Shape, Ui, text_size};
 use alloc::{string::String, vec, vec::Vec};
 use core::iter::Peekable;
-use graphite_ui::{Command, Font, Shape, text_size};
 use n0120_hardware::Rect;
+use n0120_hardware::keyboard::Key;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Kind {
@@ -49,6 +50,40 @@ fn operand_start(row: &[Item], pos: usize) -> usize {
 }
 
 impl Editor {
+    /// Leaves vertical keys to the surrounding UI when the expression has no destination.
+    pub fn keys(&mut self, ui: &mut Ui) -> bool {
+        if ui.take_copy() {
+            crate::shared::copy(&self.text());
+        } else if let Some(text) = ui.take_paste() {
+            self.paste(&text);
+        } else if ui.take(Key::Left) {
+            if ui.held(Key::ShiftOn) {
+                self.home(false);
+            } else {
+                self.horizontal(false);
+            }
+        } else if ui.take(Key::Right) {
+            if ui.held(Key::ShiftOn) {
+                self.home(true);
+            } else {
+                self.horizontal(true);
+            }
+        } else if ui.pressed(Key::Up) && self.vertical(true) {
+            ui.take(Key::Up);
+        } else if ui.pressed(Key::Down) && self.vertical(false) {
+            ui.take(Key::Down);
+        } else if !ui.held(Key::AlphaOn) && !ui.held(Key::AlphaLock) && ui.take(Key::Backspace) {
+            if ui.held(Key::ShiftOn) {
+                *self = Self::default();
+            } else {
+                self.backspace();
+            }
+        } else {
+            return false;
+        }
+        true
+    }
+
     pub fn from(text: &str) -> Self {
         let root = parse(text);
         Self {
@@ -106,6 +141,10 @@ impl Editor {
         if self.text().len() + text.len() > 160 {
             return;
         }
+        if text == "root(" {
+            self.node(Kind::Root, 0);
+            return;
+        }
         for c in text.chars() {
             let pos = self.pos;
             let row = at(&mut self.root, &self.path);
@@ -144,6 +183,9 @@ impl Editor {
                     self.pos += 1;
                 }
             }
+        }
+        if text == "^2" {
+            self.horizontal(true);
         }
     }
 

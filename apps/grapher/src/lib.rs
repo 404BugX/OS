@@ -12,7 +12,7 @@ use alloc::{format, string::String, vec::Vec};
 use functions::{Functions, NAMES, Problem};
 use graph::Graph;
 use graphite_plot::CURVES;
-use graphite_ui::{Align, Font, Icon, Ui, color::*};
+use graphite_ui::{Align, Font, Icon, Tabs, Ui, color::*};
 use librecalc_abi::setting;
 use librecalc_i18n::Lang;
 use librecalc_numeric::Angle;
@@ -33,8 +33,7 @@ const FUNCTIONS: usize = 0;
 const GRAPH: usize = 1;
 
 struct App {
-    tab: usize,
-    inside: bool,
+    tabs: Tabs,
     functions: Functions,
     graph: Graph,
     table: Table,
@@ -54,8 +53,10 @@ fn main() -> u32 {
     });
     let functions = Functions::new(saved.functions, angle);
     let mut app = App {
-        tab: FUNCTIONS,
-        inside: true,
+        tabs: Tabs {
+            selected: FUNCTIONS,
+            active: true,
+        },
         functions,
         graph: Graph::new(saved.window),
         table: Table::new(saved.start, saved.step),
@@ -85,8 +86,8 @@ impl App {
     }
 
     fn enter(&mut self, ui: &mut Ui) {
-        self.inside = true;
-        match self.tab {
+        self.tabs.active = true;
+        match self.tabs.selected {
             FUNCTIONS => ui.set_focus(self.row),
             GRAPH => self.graph.enter(&self.functions),
             _ => {}
@@ -94,7 +95,7 @@ impl App {
     }
 
     fn leave(&mut self) {
-        self.inside = false;
+        self.tabs.active = false;
         self.save();
     }
 }
@@ -102,17 +103,8 @@ impl App {
 fn frame(ui: &mut Ui, app: &mut App) {
     let s = Lang::current();
     let mut changed = false;
-    if !app.inside {
-        if ui.take(Key::Back) {
-            app.save();
-            ui.exit(0);
-        }
-        if ui.take(Key::Down) || ui.take(Key::OK) || ui.take(Key::EXE) {
-            app.enter(ui);
-        }
-        ui.take(Key::Up);
-    } else {
-        let leave = match app.tab {
+    if app.tabs.active {
+        let leave = match app.tabs.selected {
             FUNCTIONS => functions_keys(ui, app),
             GRAPH => app.graph.keys(ui, &app.functions, &mut changed),
             _ => app.table.keys(ui, &app.functions),
@@ -124,16 +116,21 @@ fn frame(ui: &mut Ui, app: &mut App) {
 
     ui.status_bar(s.t("apps.grapher"));
     let tabs = s.list("grapher.tabs");
-    let accent = ui.theme.accent;
-    if app.inside {
-        ui.theme.accent = ui.theme.secondary;
+    let active = app.tabs.active;
+    ui.tabs(tabs, &mut app.tabs);
+    if !active && app.tabs.active {
+        app.enter(ui);
+    } else if active && !app.tabs.active {
+        app.save();
     }
-    if let Some(tab) = ui.tabs(tabs, app.tab).0 {
-        app.tab = tab;
+    let inside = app.tabs.active;
+    match app.tabs.selected {
+        FUNCTIONS => functions_screen(ui, app, &mut changed),
+        GRAPH => app.graph.show(ui, &app.functions, inside, &mut changed),
+        _ => app.table.show(ui, &app.functions, inside),
     }
-    ui.theme.accent = accent;
-    let inside = app.inside;
-    let hints: Vec<(&str, &str)> = match app.tab {
+    // After the graph, whose search may just have ended.
+    let hints: Vec<(&str, &str)> = match app.tabs.selected {
         _ if !inside => [
             ("←→", "grapher.tabs_hint"),
             ("OK", "grapher.open"),
@@ -146,14 +143,9 @@ fn frame(ui: &mut Ui, app: &mut App) {
             ("Back", "grapher.back_tabs"),
         ]
         .into(),
-        GRAPH => app.graph.hints(&app.functions).into(),
+        GRAPH => app.graph.hints(),
         _ => app.table.hints(&app.functions),
     };
-    match app.tab {
-        FUNCTIONS => functions_screen(ui, app, &mut changed),
-        GRAPH => app.graph.show(ui, &app.functions, inside),
-        _ => app.table.show(ui, &app.functions, inside),
-    }
     let hints: Vec<(&str, &str)> = hints
         .into_iter()
         .map(|(key, action)| (key, s.t(action)))
@@ -183,8 +175,6 @@ fn functions_keys(ui: &mut Ui, app: &mut App) -> bool {
         return false;
     }
     app.row = ui.focus.min(NAMES.len() - 1);
-    ui.take(Key::Left);
-    ui.take(Key::Right);
     if ui.take(Key::Back) || (app.row == 0 && ui.take(Key::Up)) {
         return true;
     }
@@ -210,7 +200,6 @@ fn problem_text(problem: &Problem) -> String {
 fn functions_screen(ui: &mut Ui, app: &mut App, changed: &mut bool) {
     let s = Lang::current();
     let theme = ui.theme;
-    let inside = app.inside;
     let mut edited = None;
     let functions = &app.functions;
     ui.column()
@@ -229,25 +218,8 @@ fn functions_screen(ui: &mut Ui, app: &mut App, changed: &mut bool) {
                 ui.row().gap(8).align(Align::Center).show(|ui| {
                     ui.column().width(4).height(24).radius(2).background(swatch);
                     ui.column().grow(1).gap(2).show(|ui| {
-                        if inside {
-                            ui.math_field(&label, s.t("grapher.empty"), &item.text)
-                                .on_change(|text| edited = Some((index, text)));
-                        } else {
-                            ui.row()
-                                .background(theme.surface)
-                                .radius(10)
-                                .padding(10, 8)
-                                .gap(5)
-                                .show(|ui| {
-                                    ui.text(&label).color(theme.secondary);
-                                    match item.text.is_empty() {
-                                        true => {
-                                            _ = ui.text(s.t("grapher.empty")).color(theme.secondary)
-                                        }
-                                        false => _ = ui.text(&item.text),
-                                    }
-                                });
-                        }
+                        ui.math_field(&label, s.t("grapher.empty"), &item.text)
+                            .on_change(|text| edited = Some((index, text)));
                         if let Some(problem) = &item.problem {
                             ui.text(&problem_text(problem))
                                 .font(Font::Small)
@@ -286,7 +258,7 @@ fn row_menu(ui: &mut Ui, app: &mut App, changed: &mut bool) {
         Some(2) => app.functions.set_text(index, String::new()),
         Some(_) => {
             app.save();
-            app.tab = GRAPH;
+            app.tabs.selected = GRAPH;
             app.graph.select(index);
             app.enter(ui);
             return;

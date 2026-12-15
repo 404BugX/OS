@@ -190,12 +190,10 @@ unsafe extern "C" fn lc_python_input(text: *mut *const u8, length: *mut usize) -
 
 fn read_line() -> Option<String> {
     let mut line = String::new();
-    let mut held = keys_now();
+    let (mut keys, mut repeat) = (keys_now(), (0, 0));
     loop {
         console::draw_live(Some(&line));
-        let keys = librecalc_abi::wait_event(held, 1_000_000).unwrap_or(held);
-        let pressed = keys & !held;
-        held = keys;
+        let pressed = graphite_ui::next_keys(&mut keys, &mut repeat, false, u64::MAX);
         let is = |key: Key| key.is_pressed(pressed);
         if is(Key::Back) {
             wait_release(1 << Key::Back as u8);

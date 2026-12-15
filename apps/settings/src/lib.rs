@@ -86,6 +86,7 @@ fn main() -> u32 {
 
     graphite_ui::run(|ui| {
         let s = Lang::current();
+        let before = page;
 
         if page == Page::Main && ui.take(Key::Back) {
             let _ = librecalc_abi::exit(0);
@@ -387,5 +388,9 @@ fn main() -> u32 {
                     }
                 }
             });
+        // Each page opens at its first item.
+        if page != before {
+            ui.set_focus(0);
+        }
     })
 }

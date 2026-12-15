@@ -30,11 +30,7 @@
 extern "C" {
 #endif
 
-/* The level of additions this LibreCalc offers. */
 __attribute__((weak)) uint32_t lc_api_level(void);
-
-/* Lights the LED in an RGB565 color, like eadk_color_t; 0 turns it off. It turns off when
- * the app exits. Level 1. */
 __attribute__((weak)) void lc_led_set(uint16_t color);
 
 static inline bool lc_available(void) { return lc_api_level != 0; }

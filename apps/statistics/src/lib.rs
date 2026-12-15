@@ -78,8 +78,7 @@ struct App {
     series: [Series; 3],
     models: [Model; 3],
     analysis: Vec<Analysis>,
-    tab: usize,
-    on_tabs: bool,
+    tabs: graphite_ui::Tabs,
     selected: usize,
     row: usize,
     column: usize,
@@ -101,8 +100,10 @@ fn main() -> u32 {
         analysis: Vec::new(),
         series,
         models,
-        tab: 0,
-        on_tabs: false,
+        tabs: graphite_ui::Tabs {
+            selected: 0,
+            active: true,
+        },
         selected: 0,
         row: 0,
         column: 0,
@@ -154,21 +155,10 @@ impl App {
         }
         ui.status_bar(s.t("apps.statistics"));
         let tabs = s.list("statistics.tabs");
-        let mut tab = self.tab;
-        if self.on_tabs {
-            ui.focus = 0;
+        if ui.tabs(tabs, &mut self.tabs).0.is_some() {
+            self.trace = 0;
         }
-        let bar = ui.row();
-        let bar = if self.on_tabs {
-            bar.focusable().radius(10)
-        } else {
-            bar
-        };
-        bar.show(|ui| ui.tabs(tabs, self.tab).on_change(|next| tab = next));
-        if tab != self.tab {
-            (self.tab, self.trace) = (tab, 0);
-        }
-        match self.tab {
+        match self.tabs.selected {
             0 => self.data(ui, s),
             1 => self.stats(ui, s),
             2 => graphs::screen(self, ui, s),
@@ -179,21 +169,15 @@ impl App {
     }
 
     fn keys(&mut self, ui: &mut Ui) {
-        if self.on_tabs {
-            if ui.take(Key::Back) {
-                ui.exit(0);
-            } else if ui.take(Key::Down) || ui.take(Key::OK) || ui.take(Key::EXE) {
-                self.on_tabs = false;
-                ui.set_focus(0);
-            }
+        if !self.tabs.active {
             return;
         }
         let series = self.selected;
-        match self.tab {
+        match self.tabs.selected {
             0 => self.data_keys(ui),
             2 => {
                 if ui.take(Key::Back) {
-                    self.on_tabs = true;
+                    self.tabs.active = false;
                 } else if ui.take(Key::Toolbox) {
                     self.menu = Menu::GraphTools;
                 } else if ui.take(Key::Left) {
@@ -208,12 +192,13 @@ impl App {
             }
             _ => {
                 if ui.take(Key::Back) || ui.focus == 0 && ui.take(Key::Up) {
-                    self.on_tabs = true;
+                    self.tabs.active = false;
                 } else if ui.take(Key::Left) {
                     self.select((series + 2) % 3);
                 } else if ui.take(Key::Right) {
                     self.select((series + 1) % 3);
-                } else if self.tab == 3 && !ui.held(Key::ShiftOn) && ui.take(Key::Toolbox) {
+                } else if self.tabs.selected == 3 && !ui.held(Key::ShiftOn) && ui.take(Key::Toolbox)
+                {
                     self.menu = Menu::Model;
                 }
             }
@@ -263,7 +248,7 @@ impl App {
         } else if ui.take(Key::Back) {
             match self.edit.take() {
                 Some(_) => self.invalid = false,
-                None => self.on_tabs = true,
+                None => self.tabs.active = false,
             }
         } else if ui.take(Key::OK) || ui.take(Key::EXE) {
             if self.edit.is_none() {
@@ -299,7 +284,7 @@ impl App {
             }
             self.invalid = false;
             match arrow {
-                Key::Up if self.row == 0 => self.on_tabs = true,
+                Key::Up if self.row == 0 => self.tabs.active = false,
                 Key::Up => self.row -= 1,
                 Key::Down => self.row = (self.row + 1).min(self.last_row(self.column)),
                 Key::Left => self.column = self.column.saturating_sub(1),
@@ -593,11 +578,11 @@ impl App {
     }
 
     fn hints(&self, ui: &mut Ui, s: Lang) {
-        if self.tab == 0 && self.edit.is_some() {
+        if self.tabs.selected == 0 && self.edit.is_some() {
             return;
         }
         let t = |key| s.t(key);
-        let hints: &[(&str, &str)] = match (self.on_tabs, self.tab) {
+        let hints: &[(&str, &str)] = match (!self.tabs.active, self.tabs.selected) {
             (true, _) => &[
                 ("OK", t("statistics.hint_open")),
                 ("Back", t("statistics.hint_quit")),

@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-only
-//! EADK, the API of NumWorks external apps (.nwa), on LibreCalc's system calls. tools/lcnwa.py
-//! links it into every app, the way nwlink links Epsilon's.
 #![no_std]
 #![allow(non_upper_case_globals)]
 
@@ -85,8 +83,6 @@ unsafe impl Sync for Address {}
 static eadk_external_data: Address = Address(&raw const _eadk_external_data_start);
 #[unsafe(no_mangle)]
 static eadk_external_data_size: Address = Address(&raw const _eadk_external_data_size);
-
-// The system calls newlib needs.
 
 static HEAP_END: Global<usize> = Global::new(0);
 

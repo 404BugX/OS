@@ -402,6 +402,9 @@
     ]
   },
   "grapher": {
+    "results": "Resultaten",
+    "searching": "Zoeken…",
+    "tools": "Gereedschap",
     "tabs": [
       "Functies",
       "Grafiek",
@@ -424,7 +427,7 @@
     "clear": "Wissen",
     "see_graph": "Grafiek tonen",
     "nothing": "Geen functie om te tonen",
-    "navigate": "Navigeren",
+    "navigate": "Beeld verplaatsen",
     "trace": "Volgen",
     "lower": "Ondergrens",
     "upper": "Bovengrens",
@@ -435,13 +438,11 @@
     "integral": "Integraal",
     "derivative": "Afgeleide",
     "window": "Venster",
-    "calculate": "Berekenen",
-    "not_found": "Niets gevonden in beeld",
+    "not_found": "Niets binnen zoeklimiet",
     "move": "Verplaatsen",
     "confirm": "Bevestigen",
     "cancel": "Annuleren",
     "zoom": "Zoomen",
-    "menu": "Menu",
     "intersect_with": "Snijpunt met",
     "auto": "Auto",
     "standard": "Standaard",
