@@ -678,6 +678,8 @@
     "new_script": "New script",
     "shell": "Python shell",
     "run": "Run",
+    "insert": "Insert",
+    "save": "Save",
     "edit": "Edit",
     "rename": "Rename",
     "delete": "Delete",

@@ -23,7 +23,7 @@ pub struct Theme {
     pub focus_text: u16,
 }
 
-const DARK: Theme = Theme {
+pub const DARK: Theme = Theme {
     background: NEUTRAL_900,
     surface: NEUTRAL_800,
     track: NEUTRAL_700,
@@ -100,6 +100,8 @@ struct Element {
     color: u16,
     focusable: Option<usize>,
     focused: bool,
+    /// Where the focus box goes, from the element's top left, when not around all of it.
+    highlight: Option<Rect>,
     end: usize,
     size: Rect,
 }
@@ -119,7 +121,8 @@ pub struct Ui {
     motions: Vec<Motion>,
     motion: usize,
     highlight: Motion,
-    focused: Option<(Rect, u16, Rect)>,
+    /// The focus box, its radius and clip, and a key that changes when it moves: it slides then.
+    focused: Option<(Rect, u16, Rect, i32)>,
     clip: Rect,
     now: u64,
     animating: bool,
@@ -310,7 +313,7 @@ pub fn run(mut app: impl FnMut(&mut Ui)) -> u32 {
             ui.arrange(overlay, rect);
         }
         ui.elements.clear();
-        if let Some((rect, radius, clip)) = ui.focused.take() {
+        if let Some((rect, radius, clip, key)) = ui.focused.take() {
             let Theme {
                 focus,
                 focus_alpha,
@@ -318,9 +321,7 @@ pub fn run(mut app: impl FnMut(&mut Ui)) -> u32 {
                 ring_alpha,
                 ..
             } = ui.theme;
-            let rect = ui
-                .highlight
-                .at(ui.focus as i32, rect, ui.now, 150, &mut ui.animating);
+            let rect = ui.highlight.at(key, rect, ui.now, 150, &mut ui.animating);
             let shape = Shape::Fill {
                 radius,
                 alpha: focus_alpha,
@@ -700,6 +701,12 @@ impl Node<'_> {
         self
     }
 
+    /// Puts the focus box on `rect`, from the top left of this element, as on one part of it.
+    pub fn highlight(mut self, rect: Rect) -> Self {
+        self.element().highlight = Some(rect);
+        self
+    }
+
     pub fn color(mut self, color: u16) -> Self {
         self.element().color = color;
         self
@@ -846,6 +853,7 @@ impl Ui {
             color,
             focusable,
             focused,
+            highlight,
             ..
         } = self.elements[index];
         let mut draw = |rect, color, shape| {
@@ -860,7 +868,18 @@ impl Ui {
             draw(rect, background, Shape::Fill { radius, alpha: 255 });
         }
         if focused {
-            self.focused = Some((rect, radius, clip));
+            let inside = highlight.unwrap_or(Rect {
+                width: rect.width,
+                height: rect.height,
+                ..Rect::default()
+            });
+            let target = Rect {
+                x: rect.x + inside.x,
+                y: rect.y + inside.y,
+                ..inside
+            };
+            let key = (self.focus as i32) << 20 | i32::from(inside.x) << 10 | i32::from(inside.y);
+            self.focused = Some((target, radius, clip, key));
         }
         match *kind {
             Kind::Text(ref text, font) => draw(rect, color, Shape::Text(text.clone(), font)),

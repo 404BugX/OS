@@ -678,6 +678,8 @@
     "new_script": "Nouveau script",
     "shell": "Console Python",
     "run": "Exécuter",
+    "insert": "Insérer",
+    "save": "Enregistrer",
     "edit": "Modifier",
     "rename": "Renommer",
     "delete": "Supprimer",

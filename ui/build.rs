@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-only
 use std::{fmt::Write, fs};
 
-/// name, weight, size in px
-const FONTS: [(&str, &str, f32); 6] = [
-    ("Small", "Medium", 11.0),
-    ("SmallStrong", "SemiBold", 11.0),
-    ("Body", "Medium", 13.0),
-    ("BodyStrong", "SemiBold", 13.0),
-    ("TitleStrong", "SemiBold", 15.0),
-    ("DisplayStrong", "SemiBold", 48.0),
+/// name, file in assets/, size in px
+const FONTS: [(&str, &str, f32); 8] = [
+    ("Small", "PlusJakartaSans-Medium", 11.0),
+    ("SmallStrong", "PlusJakartaSans-SemiBold", 11.0),
+    ("Body", "PlusJakartaSans-Medium", 13.0),
+    ("BodyStrong", "PlusJakartaSans-SemiBold", 13.0),
+    ("TitleStrong", "PlusJakartaSans-SemiBold", 15.0),
+    ("DisplayStrong", "PlusJakartaSans-SemiBold", 48.0),
+    ("Code", "JetBrainsMono-Medium", 13.0),
+    ("CodeSmall", "JetBrainsMono-Medium", 11.0),
 ];
-const EXTRA: &str = "ΔΩπ∂∅∏∑−√∞∫≈≠≤≥←→↑↓"; //for math to properly work
+const EXTRA: &str = "ΔΩπ∂∅∏∑−√∞∫≈≠≤≥←→↑↓▶"; //for math to properly work
 const ICON_SIZES: [f32; 3] = [16.0, 20.0, 24.0];
 const ICONS: [(&str, char); 24] = [
     ("BatteryFull", '\u{e055}'),
@@ -89,8 +91,8 @@ fn main() {
     if render {
         writeln!(out, "const EXTRA: &str = {EXTRA:?};").unwrap();
         out += &format!("static FONTS: [FontData; {}] = [\n", FONTS.len());
-        for (name, weight, size) in FONTS {
-            let path = format!("assets/PlusJakartaSans-{weight}.ttf");
+        for (name, file, size) in FONTS {
+            let path = format!("assets/{file}.ttf");
             // The clock's large font only needs digits, separators and the '?' fallback.
             let (first, last, extra) = if name == "DisplayStrong" {
                 ('.', '?', "")

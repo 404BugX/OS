@@ -29,7 +29,7 @@ pub fn start() {
     }
     ACTIVE.with(|active| *active = true);
     crate::turtle::forget();
-    let background = console::COLORS.with(|colors| colors.background);
+    let background = console::STYLE.with(|style| style.theme.background);
     let _ = librecalc_abi::display_fill_rect(
         Rect {
             x: 0,

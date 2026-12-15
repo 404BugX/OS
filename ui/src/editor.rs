@@ -3,6 +3,7 @@
 use crate::{Command, Font, Shape, Ui, text_size};
 use alloc::{string::String, vec, vec::Vec};
 use core::iter::Peekable;
+use core::ops::Range;
 use n0120_hardware::Rect;
 use n0120_hardware::keyboard::Key;
 
@@ -453,7 +454,7 @@ pub struct Drawing {
     pub caret: i16,
 }
 
-pub fn draw(row: &Row, cursor: Option<(&[(usize, usize)], usize)>, style: &Style) -> Drawing {
+pub fn draw(row: &[Item], cursor: Option<(&[(usize, usize)], usize)>, style: &Style) -> Drawing {
     let laid = lay(row, Font::Body, cursor, style, false);
     let (width, height, caret) = (
         laid.width + 1,
@@ -466,6 +467,35 @@ pub fn draw(row: &Row, cursor: Option<(&[(usize, usize)], usize)>, style: &Style
         shapes: moved(laid.shapes, 0, laid.above).collect(),
         caret,
     }
+}
+
+/// The lines `row` breaks into to fit `width`: between its items, after an operator or comma, or
+/// before ≈, when one fits.
+pub fn wrap(row: &[Item], width: i16, style: &Style) -> Vec<Range<usize>> {
+    let stops = lay(row, Font::Body, None, style, false).stops;
+    let mut lines = Vec::new();
+    let mut start = 0;
+    while start < row.len() || lines.is_empty() {
+        let left = start.checked_sub(1).map_or(0, |before| stops[before]);
+        let fit = (start + 1..=row.len())
+            .take_while(|&end| stops[end - 1] - left <= width)
+            .last()
+            .unwrap_or(start + 1)
+            .min(row.len());
+        let end = match fit == row.len() {
+            true => fit,
+            false => (start + 1..=fit)
+                .rev()
+                .find(|&end| match (&row[end - 1], &row[end]) {
+                    (Item::Char('+' | '-' | '*' | '=' | ','), _) | (_, Item::Char('≈')) => true,
+                    _ => false,
+                })
+                .unwrap_or(fit),
+        };
+        lines.push(start..end);
+        start = end;
+    }
+    lines
 }
 
 /// `shapes` moved by `x`, `y`.
@@ -484,6 +514,8 @@ struct Laid {
     below: i16,
     shapes: Vec<Command>,
     caret: Option<i16>,
+    /// Where each item of the row ends.
+    stops: Vec<i16>,
 }
 
 impl Laid {
@@ -693,6 +725,7 @@ fn lay(
         }
         let x = laid.width;
         laid.width += part.width;
+        laid.stops.push(laid.width);
         laid.put(part, x, y);
     }
     if here == Some(row.len()) {

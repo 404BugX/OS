@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+use crate::console::Kind;
+use crate::editor::Editor;
 use crate::{canvas, console, keys, scripts};
+use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::cell::UnsafeCell;
@@ -110,8 +113,16 @@ unsafe fn bytes<'a>(text: *const u8, length: usize) -> &'a [u8] {
 }
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn lc_python_write(text: *const u8, length: usize) {
-    console::print(&String::from_utf8_lossy(unsafe { bytes(text, length) }));
+unsafe extern "C" fn lc_python_write(text: *const u8, length: usize, kind: i32) {
+    let kind = match kind {
+        1 => Kind::Error,
+        2 => Kind::Note,
+        _ => Kind::Output,
+    };
+    console::print(
+        &String::from_utf8_lossy(unsafe { bytes(text, length) }),
+        kind,
+    );
     if RUNNING.with(|running| *running) && !canvas::active() {
         console::draw_live_throttled();
     }
@@ -176,8 +187,7 @@ unsafe extern "C" fn lc_python_input(text: *mut *const u8, length: *mut usize) -
     let Some(line) = read_line() else {
         return 3;
     };
-    console::print(&line);
-    console::print("\n");
+    console::print(&format!("{line}\n"), Kind::Output);
     INPUT.with(|input| {
         *input = line;
         unsafe {
@@ -189,10 +199,10 @@ unsafe extern "C" fn lc_python_input(text: *mut *const u8, length: *mut usize) -
 }
 
 fn read_line() -> Option<String> {
-    let mut line = String::new();
+    let mut line = Editor::default();
     let (mut keys, mut repeat) = (keys_now(), (0, 0));
     loop {
-        console::draw_live(Some(&line));
+        console::draw_live(Some((&line.text(), line.cursor())));
         let pressed = graphite_ui::next_keys(&mut keys, &mut repeat, false, u64::MAX);
         let is = |key: Key| key.is_pressed(pressed);
         if is(Key::Back) {
@@ -201,15 +211,19 @@ fn read_line() -> Option<String> {
         }
         if is(Key::EXE) || is(Key::OK) {
             wait_release(1 << Key::EXE as u8 | 1 << Key::OK as u8);
-            return Some(line);
+            return Some(line.text());
         }
         if is(Key::Backspace) {
             match Key::ShiftOn.is_pressed(keys) {
-                true => line.clear(),
-                false => _ = line.pop(),
+                true => line.clear_line(),
+                false => line.backspace(),
             }
+        } else if is(Key::Left) {
+            line.left();
+        } else if is(Key::Right) {
+            line.right();
         } else if let Some(text) = keys::typed_raw(pressed, keys) {
-            line.push_str(text);
+            line.insert(text);
         }
     }
 }

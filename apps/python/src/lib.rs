@@ -13,12 +13,14 @@ mod scripts;
 mod transfer;
 mod turtle;
 
+use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
-use console::Colors;
+use console::{Kind, Style};
 use editor::Editor;
 use graphite_ui::color::{NEUTRAL_600, RED_500};
 use graphite_ui::{Font, Icon, Ui};
+use librecalc_abi::setting;
 use librecalc_i18n::Lang;
 use n0120_hardware::keyboard::Key;
 use port::Outcome;
@@ -58,9 +60,13 @@ enum Popup {
 
 #[derive(Default)]
 struct Shell {
-    input: String,
+    input: Editor,
     block: String,
     scroll: usize,
+    history: Vec<String>,
+    /// How far back in `history` ↑ went: 0 for `draft`, the line being typed.
+    recalled: usize,
+    draft: String,
 }
 
 impl Shell {
@@ -69,29 +75,54 @@ impl Shell {
     }
 
     fn submit(&mut self) {
-        let mut line = core::mem::take(&mut self.input);
+        let mut line = self.input.text();
         if line.trim().is_empty() {
             line.clear();
+        } else if self.history.last() != Some(&line) {
+            self.history.push(line.clone());
         }
-        console::print(self.prompt());
-        console::print(&line);
-        console::print("\n");
+        self.recalled = 0;
+        console::print(&format!("{}{line}\n", self.prompt()), Kind::Input);
         if !self.block.is_empty() {
             self.block.push('\n');
         }
         self.block.push_str(&line);
         if port::needs_more(&self.block) {
-            self.input = next_indent(&line);
+            self.input = Editor::new(&next_indent(&line)).end();
             return;
         }
+        self.input = Editor::default();
         let source = core::mem::take(&mut self.block);
         if !source.trim().is_empty() {
             run(&source, true, "");
         }
     }
+
+    /// Steps `step` commands back in the history (forward when negative).
+    fn recall(&mut self, step: isize) {
+        let Some(recalled) = self
+            .recalled
+            .checked_add_signed(step)
+            .filter(|&recalled| recalled <= self.history.len())
+        else {
+            return;
+        };
+        if self.recalled == 0 {
+            self.draft = self.input.text();
+        }
+        self.recalled = recalled;
+        let text = match recalled {
+            0 => core::mem::take(&mut self.draft),
+            _ => self.history[self.history.len() - recalled].clone(),
+        };
+        self.input = Editor::new(&text).end();
+    }
 }
 
 fn run(source: &str, repl: bool, name: &str) -> Outcome {
+    if !name.is_empty() {
+        console::print(&format!("▶ {name}\n"), Kind::Note);
+    }
     console::draw_live(None);
     let outcome = port::exec(source, repl, name);
     canvas::finish();
@@ -106,27 +137,16 @@ fn next_indent(line: &str) -> String {
     indent
 }
 
-enum Target<'a> {
-    Shell(&'a mut String),
-    Editor(&'a mut Editor),
-}
-
-impl Target<'_> {
-    fn insert(&mut self, text: &str) {
-        match self {
-            Target::Shell(input) => input.push_str(text),
-            Target::Editor(editor) => editor.insert(text),
-        }
-    }
-}
-
 fn main() -> u32 {
     let s = Lang::current();
     let ready = port::init().is_ok();
     if !ready {
-        console::print(s.t("python.no_memory"));
-        console::print("\n");
+        console::print(&format!("{}\n", s.t("python.no_memory")), Kind::Error);
     }
+    let font = match librecalc_abi::setting(setting::PYTHON_FONT) {
+        Ok(1) => Font::CodeSmall,
+        _ => Font::Code,
+    };
     let mut screen = Screen::Scripts;
     let mut popup = Popup::None;
     let mut shell = Shell::default();
@@ -134,14 +154,11 @@ fn main() -> u32 {
     let mut toolbox_focus = 0;
 
     graphite_ui::run(|ui| {
-        let theme = ui.theme;
-        let colors = Colors {
-            background: theme.background,
-            text: theme.text,
-            secondary: theme.secondary,
-            accent: theme.accent,
+        let style = Style {
+            theme: ui.theme,
+            font,
         };
-        console::COLORS.with(|current| *current = colors);
+        console::STYLE.with(|current| *current = style);
         let idle = matches!(popup, Popup::None);
         let mut next = None;
         let mut target = None;
@@ -242,47 +259,61 @@ fn main() -> u32 {
                     } else if ui.take(Key::Right) {
                         editor.right();
                     } else if ui.take(Key::Up) {
-                        editor.vertical(if ui.held(Key::ShiftOn) {
-                            -(Editor::rows() as isize)
-                        } else {
-                            -1
-                        });
+                        editor.vertical(false, ui.held(Key::ShiftOn));
                     } else if ui.take(Key::Down) {
-                        editor.vertical(if ui.held(Key::ShiftOn) {
-                            Editor::rows() as isize
-                        } else {
-                            1
-                        });
+                        editor.vertical(true, ui.held(Key::ShiftOn));
                     } else if ui.take(Key::Toolbox) {
                         popup = Popup::Toolbox;
-                    } else if ui.take(Key::Back) {
+                    } else if ui.pressed(Key::Var) || ui.pressed(Key::Back) {
+                        // Both save; Var then runs the script in the shell.
+                        let run_it = ui.take(Key::Var);
+                        ui.take(Key::Back);
                         let mut source = editor.text();
                         if source.is_empty() {
                             source.push('\n');
                         }
                         match scripts::save(file, &source) {
+                            Ok(()) if run_it && ready => {
+                                run(&source, false, file);
+                                next = Some(Screen::Shell);
+                                ui.repaint_all();
+                            }
                             Ok(()) => next = Some(Screen::Scripts),
                             Err(error) => popup = Popup::Message(scripts::error_message(error)),
                         }
                     }
                 }
-                ui.shapes(console::WIDTH, console::HEIGHT, editor.commands(colors));
-                target = Some(Target::Editor(editor));
+                let hints = graphite_ui::text_size("Var", Font::SmallStrong).height + 12;
+                let height = console::HEIGHT - hints;
+                ui.shapes(console::WIDTH, height, editor.commands(style, height));
+                ui.hints(&[
+                    ("Toolbox", s.t("python.insert")),
+                    ("Var", s.t("python.run")),
+                    ("Back", s.t("python.save")),
+                ]);
+                target = Some(editor);
             }
             Screen::Shell => {
                 ui.status_bar(s.t("python.shell"));
                 if idle {
-                    shell_keys(ui, &mut shell, ready, &mut popup, &mut next);
+                    shell_keys(
+                        ui,
+                        &mut shell,
+                        ready,
+                        &mut popup,
+                        &mut next,
+                        console::rows(style),
+                    );
                 }
-                let mut input = String::from(shell.prompt());
-                input.push_str(&shell.input);
-                let (lines, cursor) = console::visible(Some(&input), &mut shell.scroll);
-                ui.shapes(
-                    console::WIDTH,
-                    console::HEIGHT,
-                    console::commands(&lines, cursor, colors),
+                let line = format!("{}{}", shell.prompt(), shell.input.text());
+                let live = (
+                    Kind::Input,
+                    line.as_str(),
+                    PROMPT.len() + shell.input.cursor(),
                 );
-                target = Some(Target::Shell(&mut shell.input));
+                let commands = console::commands(Some(live), &mut shell.scroll, style);
+                ui.shapes(console::WIDTH, console::HEIGHT, commands);
+                target = Some(&mut shell.input);
             }
         }
 
@@ -362,9 +393,7 @@ fn main() -> u32 {
                         popup = Popup::None;
                         match (picked, target.as_mut()) {
                             (None, _) => popup = Popup::Toolbox,
-                            (Some(item), Some(target)) => {
-                                target.insert(keys::TOOLBOX[index][item])
-                            }
+                            (Some(item), Some(target)) => target.insert(keys::TOOLBOX[index][item]),
                             _ => {}
                         }
                     });
@@ -387,42 +416,47 @@ fn shell_keys(
     ready: bool,
     popup: &mut Popup,
     next: &mut Option<Screen>,
+    page: usize,
 ) {
-    let rows = console::rows();
-    let mut typed = true;
+    let shift = ui.held(Key::ShiftOn);
+    // SHIFT + ↑↓ scroll a page; any other key returns to the bottom.
+    if shift && ui.take(Key::Up) {
+        shell.scroll += page;
+        return;
+    } else if shift && ui.take(Key::Down) {
+        shell.scroll = shell.scroll.saturating_sub(page);
+        return;
+    }
     if let Some(text) = keys::typed(ui) {
-        shell.input.push_str(text);
+        shell.input.insert(text);
     } else if let Some(pasted) = ui.take_paste() {
-        shell.input.push_str(pasted.lines().next().unwrap_or(""));
+        shell.input.insert(pasted.lines().next().unwrap_or(""));
     } else if ui.take(Key::EXE) || ui.take(Key::OK) {
         if ready {
             shell.submit();
             ui.repaint_all();
         }
     } else if ui.take(Key::Backspace) {
-        match ui.held(Key::ShiftOn) {
-            true => shell.input.clear(),
-            false => _ = shell.input.pop(),
+        match shift {
+            true => shell.input.clear_line(),
+            false => shell.input.backspace(),
         }
+    } else if ui.take(Key::Left) {
+        shell.input.left();
+    } else if ui.take(Key::Right) {
+        shell.input.right();
+    } else if ui.take(Key::Up) {
+        shell.recall(1);
+    } else if ui.take(Key::Down) {
+        shell.recall(-1);
     } else if ui.take(Key::Toolbox) {
         *popup = Popup::Toolbox;
     } else if ui.take(Key::Back) {
         *next = Some(Screen::Scripts);
     } else {
-        typed = false;
-        if ui.take(Key::Up) {
-            shell.scroll += 1;
-        } else if ui.take(Key::Down) {
-            shell.scroll = shell.scroll.saturating_sub(1);
-        } else if ui.take(Key::Left) {
-            shell.scroll += rows;
-        } else if ui.take(Key::Right) {
-            shell.scroll = shell.scroll.saturating_sub(rows);
-        }
+        return;
     }
-    if typed {
-        shell.scroll = 0;
-    }
+    shell.scroll = 0;
 }
 
 fn name_script(
@@ -444,9 +478,7 @@ fn name_script(
         }
         None => {
             scripts::save(&file, scripts::TEMPLATE).map_err(scripts::error_message)?;
-            let mut editor = Editor::new(scripts::TEMPLATE);
-            editor.vertical(1);
-            Ok((file, Some(editor)))
+            Ok((file, Some(Editor::new(scripts::TEMPLATE).end())))
         }
     }
 }

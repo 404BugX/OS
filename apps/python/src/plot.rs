@@ -540,7 +540,7 @@ unsafe extern "C" fn lc_plot_show(plot: *const Plot) {
             ymax: 1.0,
         };
     }
-    let background = console::COLORS.with(|colors| colors.background);
+    let background = console::STYLE.with(|style| style.theme.background);
     let _ = librecalc_abi::display_fill_rect(
         Rect {
             x: 0,

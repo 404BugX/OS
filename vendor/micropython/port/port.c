@@ -13,7 +13,7 @@
 #include "lc_port.h"
 
 // From Rust.
-void lc_python_write(const char *text, size_t length);
+void lc_python_write(const char *text, size_t length, int kind);
 int lc_python_back_pressed(void);
 void lc_python_fatal(void) __attribute__((noreturn));
 size_t lc_python_script_size(const char *name, size_t length); // SIZE_MAX if there is none
@@ -21,6 +21,8 @@ void lc_python_script_read(const char *name, size_t length, char *buffer, size_t
 int lc_python_input(const char **text, size_t *length);
 
 enum { LC_OK, LC_ERROR, LC_INTERRUPTED, LC_EXIT };
+// What lc_python_write prints, for the console to color it.
+enum { LC_OUTPUT, LC_TRACEBACK, LC_NOTE };
 
 // memcpy, memmove, memset, memcmp and strlen come from compiler_builtins.
 
@@ -55,11 +57,16 @@ char *strchr(const char *s, int c) {
 }
 
 void mp_hal_stdout_tx_strn_cooked(const char *text, size_t length) {
-    lc_python_write(text, length);
+    lc_python_write(text, length, LC_OUTPUT);
 }
 
 void mp_hal_stdout_tx_str(const char *text) {
-    lc_python_write(text, strlen(text));
+    lc_python_write(text, strlen(text), LC_OUTPUT);
+}
+
+static void print_traceback(void *env, const char *text, size_t length) {
+    (void)env;
+    lc_python_write(text, length, LC_TRACEBACK);
 }
 
 mp_import_stat_t mp_import_stat(const char *path) {
@@ -156,7 +163,7 @@ static void execute(void) {
         job.status = LC_EXIT;
         return;
     }
-    mp_obj_print_exception(&mp_plat_print, exception);
+    mp_obj_print_exception(&(mp_print_t){NULL, print_traceback}, exception);
     job.status = mp_obj_is_subclass_fast(MP_OBJ_FROM_PTR(type), MP_OBJ_FROM_PTR(&mp_type_KeyboardInterrupt))
         ? LC_INTERRUPTED : LC_ERROR;
 }
@@ -165,7 +172,8 @@ static void start(void) {
     mp_init();
     lc_turtle_reset_state();
     lc_pyplot_reset_state();
-    mp_hal_stdout_tx_str("MicroPython " MICROPY_VERSION_STRING "\n");
+    static const char banner[] = "MicroPython " MICROPY_VERSION_STRING "\n";
+    lc_python_write(banner, sizeof banner - 1, LC_NOTE);
 }
 
 void lc_python_init(void *heap, size_t heap_size, char *stack, size_t stack_size) {

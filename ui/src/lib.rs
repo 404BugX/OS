@@ -10,7 +10,7 @@ pub mod editor;
 pub mod shared;
 mod ui;
 mod widgets;
-pub use ui::{Align, Response, Theme, Ui, next_keys, run};
+pub use ui::{Align, DARK, Response, Theme, Ui, next_keys, run};
 pub use widgets::{Change, Tabs};
 
 include!(concat!(env!("OUT_DIR"), "/assets.rs"));
@@ -317,7 +317,7 @@ library! {
 }
 
 pub mod color {
-    const fn rgb(hex: u32) -> u16 {
+    pub const fn rgb(hex: u32) -> u16 {
         (hex >> 8 & 0xF800 | hex >> 5 & 0x07E0 | hex >> 3 & 0x001F) as u16
     }
 

@@ -11,7 +11,7 @@ extern crate alloc;
 
 mod saved;
 
-use alloc::{format, string::String, vec};
+use alloc::{format, string::String, vec::Vec};
 use graphite_ui::{
     Command, Icon, Shape,
     color::*,
@@ -104,7 +104,10 @@ fn main() -> u32 {
     for (name, value) in &variables {
         let _ = eigenmath::assign(name, value);
     }
-    let (mut input, mut selected, mut menu) = (Editor::default(), None::<usize>, Menu::None);
+    // The calculation picked in the history, and which part: 0 its expression, 1 its result,
+    // 2 its approximation.
+    let (mut input, mut selected, mut menu) =
+        (Editor::default(), None::<(usize, usize)>, Menu::None);
     let mut added = false;
     graphite_ui::run(|ui| {
         let s = Lang::current();
@@ -118,9 +121,8 @@ fn main() -> u32 {
         if menu != Menu::None {
             // The open menu takes the keys.
         } else if ui.take_copy() {
-            match selected.map(|row| &history[row]) {
-                Some((_, Ok(result), _)) => shared::copy(result),
-                Some((expr, ..)) => shared::copy(expr),
+            match selected.and_then(|(row, at)| part(&history[row], at)) {
+                Some(text) => shared::copy(text),
                 None => shared::copy(&input.text()),
             }
         } else if let Some(text) = ui.take_paste() {
@@ -133,6 +135,15 @@ fn main() -> u32 {
                 input = Editor::default()
             }
         } else if selected.is_none() && input.keys(ui) {
+        } else if selected.is_some() && (ui.pressed(Key::Left) || ui.pressed(Key::Right)) {
+            // ← → pick between the exact and approximate results.
+            let right = ui.take(Key::Right);
+            ui.take(Key::Left);
+            if let Some((row, 1 | 2)) = selected
+                && !history[row].2.is_empty()
+            {
+                selected = Some((row, if right { 2 } else { 1 }));
+            }
         } else if ui.take(Key::Left) {
             if shift {
                 input.home(false)
@@ -146,26 +157,27 @@ fn main() -> u32 {
                 input.horizontal(true)
             }
         } else if ui.take(Key::Up) {
-            // Up and Down move in the expression, then in the history.
-            if selected.is_some() || !input.vertical(true) {
-                selected = selected.map_or(history.len().checked_sub(1), |row| {
-                    Some(row.saturating_sub(1))
-                });
-            }
+            // Up and Down move in the expression, then through each calculation's result and
+            // expression, as in Epsilon.
+            selected = match selected {
+                Some((row, 0)) => Some(row.checked_sub(1).map_or((0, 0), |row| (row, 1))),
+                Some((row, _)) => Some((row, 0)),
+                None if !input.vertical(true) => history.len().checked_sub(1).map(|row| (row, 1)),
+                None => None,
+            };
         } else if ui.take(Key::Down) {
-            match selected {
-                Some(row) => selected = Some(row + 1).filter(|&row| row < history.len()),
-                None => _ = input.vertical(false),
-            }
-        } else if ui.take(Key::OK) {
-            match selected.take().map(|row| &history[row]) {
-                Some((_, Ok(result), _)) => input = Editor::from(result),
-                Some(_) => {}
-                None => calculate = true,
-            }
-        } else if ui.take(Key::EXE) {
-            match selected.take().map(|row| &history[row]) {
-                Some((expr, ..)) => input = Editor::from(expr),
+            selected = match selected {
+                Some((row, 0)) => Some((row, 1)),
+                Some((row, _)) => Some((row + 1, 0)).filter(|&(row, _)| row < history.len()),
+                None => {
+                    input.vertical(false);
+                    None
+                }
+            };
+        } else if ui.take(Key::OK) || ui.take(Key::EXE) {
+            // The picked part goes in the input where the cursor is.
+            match selected.take() {
+                Some((row, at)) => part(&history[row], at).map_or((), |text| input.paste(text)),
                 None => calculate = true,
             }
         } else if !alpha && ui.take(Key::Backspace) {
@@ -258,7 +270,7 @@ fn main() -> u32 {
             input,
         };
         if menu == Menu::None {
-            ui.focus = selected.unwrap_or(history.len());
+            ui.focus = selected.map_or(history.len(), |(row, _)| row);
         }
         ui.column().grow(1).padding(6, 4).show(|ui| {
             ui.column().scroll().grow(1).gap(4).show(|ui| {
@@ -266,25 +278,86 @@ fn main() -> u32 {
                 let rise = ui.animate(if added { 100 } else { 0 }, 300);
                 let rise = if added { rise } else { 100 - rise };
                 for (row, (expr, result, approx)) in history.iter().enumerate() {
-                    let color = if selected == Some(row) {
-                        theme.focus_text
-                    } else {
-                        theme.text
+                    let color = |at| match selected == Some((row, at)) {
+                        true => theme.focus_text,
+                        false => theme.text,
                     };
-                    let mut items = match result {
+                    let mut result = match result {
                         Ok(exact) => editor::parse(exact),
                         Err(error) => {
                             let message = s.list("calculation.errors").get(*error).copied();
                             message.unwrap_or("?").chars().map(Item::Char).collect()
                         }
                     };
+                    // Where the approximation starts.
+                    let split = result.len();
                     if !approx.is_empty() {
-                        items.push(Item::Char('≈'));
-                        items.extend(editor::parse(approx));
+                        result.push(Item::Char('≈'));
+                        result.extend(editor::parse(approx));
                     }
-                    let top = editor::draw(&editor::parse(expr), None, &style(color, true));
-                    let bottom = editor::draw(&items, None, &style(color, false));
-                    let height = top.height + bottom.height + 18;
+                    // Lines that fit the card, in the color of part `at`.
+                    let lines = |items: &[Item], at, input| {
+                        let ranges = editor::wrap(items, 288, &style(0, input));
+                        let style = style(color(at), input);
+                        let lines = ranges.into_iter().map(|range| {
+                            (range.clone(), editor::draw(&items[range], None, &style))
+                        });
+                        lines.collect::<Vec<_>>()
+                    };
+                    // The expression on the left, then the result on the right, with where each
+                    // of the three parts is for the focus box.
+                    let (mut shapes, mut boxes, mut y) = (Vec::new(), [Rect::default(); 3], 8);
+                    for (_, line) in lines(&editor::parse(expr), 0, true) {
+                        boxes[0] = union(
+                            boxes[0],
+                            Rect {
+                                x: 10,
+                                y,
+                                ..line_size(&line)
+                            },
+                        );
+                        shapes.extend(editor::moved(line.shapes, 10, y));
+                        y += line.height + 2;
+                    }
+                    let lines = lines(&result, 1, false);
+                    let widest = lines.iter().map(|(_, line)| line.width).max().unwrap_or(0);
+                    let x = (298 - widest).max(10);
+                    for (range, mut line) in lines {
+                        // Each character is a shape: the approximation is what follows the exact
+                        // result.
+                        let exact = &result[range.start..split.clamp(range.start, range.end)];
+                        let exact = editor::draw(exact, None, &style(0, false)).width - 1;
+                        for shape in line.shapes.iter_mut().filter(|shape| shape.rect.x >= exact) {
+                            shape.color = color(2);
+                        }
+                        let size = line_size(&line);
+                        if range.start < split {
+                            boxes[1] = union(
+                                boxes[1],
+                                Rect {
+                                    x,
+                                    y,
+                                    width: exact,
+                                    ..size
+                                },
+                            );
+                        }
+                        if range.end > split {
+                            let width = size.width - exact;
+                            boxes[2] = union(
+                                boxes[2],
+                                Rect {
+                                    x: x + exact,
+                                    y,
+                                    width,
+                                    ..size
+                                },
+                            );
+                        }
+                        shapes.extend(editor::moved(line.shapes, x, y));
+                        y += line.height + 2;
+                    }
+                    let height = y + 6;
                     let rect = Rect {
                         x: 0,
                         y: 0,
@@ -295,25 +368,34 @@ fn main() -> u32 {
                         radius: 10,
                         alpha: 255,
                     };
-                    let mut shapes = vec![Command {
-                        rect,
-                        clip: rect,
-                        color: theme.surface,
-                        shape: pill,
-                    }];
-                    shapes.extend(editor::moved(top.shapes, 10, 8));
-                    shapes.extend(editor::moved(
-                        bottom.shapes,
-                        (298 - bottom.width).max(10),
-                        top.height + 10,
-                    ));
+                    shapes.insert(
+                        0,
+                        Command {
+                            rect,
+                            clip: rect,
+                            color: theme.surface,
+                            shape: pill,
+                        },
+                    );
                     // The newest one grows from nothing, its bottom hidden under the input.
                     let shown = if row + 1 == history.len() {
                         height * rise / 100
                     } else {
                         height
                     };
-                    ui.shapes(308, shown, shapes).radius(10).focusable();
+                    let card = ui.shapes(308, shown, shapes).radius(10).focusable();
+                    // The focus box goes around the picked part.
+                    if let Some((picked, at)) = selected
+                        && picked == row
+                    {
+                        let part = boxes[at];
+                        card.highlight(Rect {
+                            x: part.x - 5,
+                            y: part.y - 3,
+                            width: part.width + 10,
+                            height: part.height + 6,
+                        });
+                    }
                 }
                 ui.math_editor("", "", &input);
             });
@@ -372,4 +454,35 @@ fn main() -> u32 {
             selected = None;
         }
     })
+}
+
+/// What a calculation gives the input: its expression (0), exact result (1) or approximation (2).
+fn part((expr, result, approx): &saved::Entry, at: usize) -> Option<&str> {
+    match at {
+        0 => Some(expr),
+        1 => result.as_deref().ok(),
+        _ => Some(approx),
+    }
+}
+
+fn line_size(line: &editor::Drawing) -> Rect {
+    Rect {
+        width: line.width,
+        height: line.height,
+        ..Rect::default()
+    }
+}
+
+/// The smallest rectangle around both; an empty `a` counts as nothing.
+fn union(a: Rect, b: Rect) -> Rect {
+    if a.width == 0 {
+        return b;
+    }
+    let (x, y) = (a.x.min(b.x), a.y.min(b.y));
+    Rect {
+        x,
+        y,
+        width: (a.x + a.width).max(b.x + b.width) - x,
+        height: (a.y + a.height).max(b.y + b.height) - y,
+    }
 }
