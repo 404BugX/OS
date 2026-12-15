@@ -12,31 +12,43 @@ from pathlib import Path
 FIRMWARE_CAPACITY = 4 * 1024 * 1024 - 256 * 1024
 
 
-
 def build_dfu(pairs, dest: Path):
     elements = b""
     for address, data in pairs:
         data = data if isinstance(data, bytes) else data.read_bytes()
         elements += struct.pack("<II", address, len(data)) + data
-    target = struct.pack(
-        "<6sBI255sII", b"Target", 0, 1, b"LibreCalc N0120", len(elements), len(pairs)
-    ) + elements
+    target = (
+        struct.pack(
+            "<6sBI255sII",
+            b"Target",
+            0,
+            1,
+            b"LibreCalc N0120",
+            len(elements),
+            len(pairs),
+        )
+        + elements
+    )
     image = struct.pack("<5sBIB", b"DfuSe", 1, 11 + len(target), 1) + target
     image += struct.pack("<HHHH3sB", 0, 0xA291, 0x0483, 0x011A, b"UFD", 16)
     dest.write_bytes(image + struct.pack("<I", zlib.crc32(image) ^ 0xFFFFFFFF))
 
 
 def main():
-    assert len(sys.argv) in (4, 5), "Usage: pack_dfu.py BOOTLOADER TABLE [FIRMWARE] OUTPUT"
+    assert len(sys.argv) in (4, 5), (
+        "Usage: pack_dfu.py BOOTLOADER TABLE [FIRMWARE] OUTPUT"
+    )
     bootloader, trampoline, *firmware, output = map(Path, sys.argv[1:])
     assert bootloader.stat().st_size <= 0x7FA00, "bootloader overlaps factory metadata"
     assert trampoline.stat().st_size == 13 * 4
 
     ext_pairs = []
     if firmware:
-        assert 0 < firmware[0].stat().st_size <= FIRMWARE_CAPACITY, "firmware overlaps saved storage or is empty"
+        assert 0 < firmware[0].stat().st_size <= FIRMWARE_CAPACITY, (
+            "firmware overlaps saved storage or is empty"
+        )
         ext_pairs = [(0x90000000, firmware[0])]
-        build_dfu(ext_pairs, output.with_name(output.stem + "-ext.dfu"))
+        build_dfu(ext_pairs, output.with_name(output.stem + "-firmware.dfu"))
 
     build_dfu([(0x08000000, bootloader), (0x0807FC00, trampoline), *ext_pairs], output)
 

@@ -28,12 +28,9 @@ make all
 
 This creates:
 
-- `build/librecalc-bootloader.{elf,bin}`
-- `build/librecalc-bootloader-table.bin`
 - `build/librecalc-bootloader.dfu`, containing the bootloader and its matching Epsilon call table.
-- `build/librecalc-kernel.{elf,bin}`
-- `build/librecalc-firmware.bin`, with the kernel, shared Graphite UI and translations, and bundled apps packed in order.
-- `build/librecalc.dfu`, containing the bootloader, call table, and packed firmware, and `build/librecalc-ext.dfu`, containing only the packed firmware.
+- `build/librecalc-firmware.dfu`, with the kernel, shared Graphite UI and translations, and bundled apps packed in order.
+- `build/librecalc.dfu`, containing the bootloader, call table, and packed firmware, and `build/librecalc-firmware.dfu`, containing only the packed firmware.
 
 Build only the bootloader with `make bootloader`, or builtin apps + the kernel with `make kernel`.
 
@@ -95,19 +92,18 @@ with nwlink and runs on Epsilon, where `lc_available()` is false:
 if (lc_available()) lc_led_set(eadk_color_red);
 ```
 
-`examples/nwa-demo` is a complete app that does this: `make -C examples/nwa-demo` builds it
-with LibreCalc's `eadk.h` (pass `EADK_INCLUDE=/path/to/the/folder/holding/eadk` to use
-NumWorks' instead), and `make -C examples/nwa-demo install` installs it. Its icon comes from
-`lcnwa.py icon icon.png -o icon.o`, which does what nwlink's `png-icon-o` does. nwlink 1.0.0's
-runtime lacks `eadk_battery_*` and `eadk_usb_is_plugged`, so apps meant for Epsilon too
-should not call them.
+[NWA-demo](https://github.com/LibreCalc-org/NWA-demo) is a complete app that does this, and builds
+without this repository: each release ships `librecalc-sdk.tar.gz` (from `make sdk`), with the
+headers, `build/eadk.a`, `lcnwa.py` and the firmware image, which its Makefile downloads. Its icon
+comes from `lcnwa.py icon icon.png -o icon.o`, which does what nwlink's `png-icon-o` does.
+nwlink 1.0.0's runtime lacks `eadk_battery_*` and `eadk_usb_is_plugged`, so apps meant for
+Epsilon too should not call them.
 
 ## License
 
 LibreCalc is licensed under the GNU General Public License version 3 only.
 See [LICENSE](LICENSE). The exceptions are `kernel/eadk/include/librecalc.h` and
-`kernel/eadk/include/eadk/eadk.h`, which external apps include, and `examples/nwa-demo`:
-they are under the Zero-Clause BSD license (0BSD), so apps under any license can use
-them without keeping a notice.
+`kernel/eadk/include/eadk/eadk.h`, which external apps include: they are under the
+Zero-Clause BSD license (0BSD), so apps under any license can use them without keeping a notice.
 
 The LibreCalc Project is not affiliated with, or endorsed by NumWorks SAS.

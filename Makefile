@@ -22,7 +22,7 @@ TEST_PACKAGES := librecalc-numeric librecalc-eigenmath librecalc-math librecalc-
 	graphite-ui graphite-plot librecalc-probability librecalc-statistics librecalc-solver
 APPS := home $(filter-out home $(LAST_APPS),$(sort $(notdir $(wildcard apps/*)))) $(LAST_APPS)
 
-.PHONY: all bootloader kernel eadk test clean
+.PHONY: all bootloader kernel eadk sdk test clean
 
 all: bootloader kernel eadk
 	python3 tools/pack_dfu.py $(BOOTLOADER_BIN) $(TRAMPOLINE_BIN) $(FIRMWARE_BIN) $(BUILD)/librecalc.dfu
@@ -47,6 +47,15 @@ bootloader: | $(BUILD)
 eadk: | $(BUILD)
 	cargo build --release --package librecalc-eadk
 	cp target/thumbv7em-none-eabihf/release/liblibrecalc_eadk.a $(BUILD)/eadk.a
+
+sdk: eadk kernel
+	rm -rf $(BUILD)/librecalc-sdk
+	mkdir -p $(BUILD)/librecalc-sdk/lib $(BUILD)/librecalc-sdk/tools
+	cp -r kernel/eadk/include LICENSE $(FIRMWARE_BIN) $(BUILD)/librecalc-sdk/
+	cp $(BUILD)/eadk.a $(BUILD)/librecalc-sdk/lib/
+	cp tools/lcnwa.py tools/lcpy.py tools/pack_dfu.py $(BUILD)/librecalc-sdk/tools/
+	git describe --tags --always --dirty > $(BUILD)/librecalc-sdk/VERSION
+	tar -czf $(BUILD)/librecalc-sdk.tar.gz -C $(BUILD) librecalc-sdk
 
 kernel: | $(BUILD)
 	cargo build --release --package graphite-ui-library
