@@ -17,7 +17,7 @@ Over USB, while the calculator shows Home (the calculator asks where to put the 
 that it installs at any address without a linker:
 
     lcnwa.py build game.nwa -o game.lca
-    lcnwa.py build big.nwa=data.bin -o big.lca       (with external data)
+    lcnwa.py build game.nwa=data.bin -o game.lca       (with external data)
 
 `icon` turns a 55 × 56 PNG into the icon object an app links in (like nwlink png-icon-o):
 
@@ -41,6 +41,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from pack_dfu import build_dfu  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
+IN_SDK = (ROOT / "VERSION").exists()
+EADK = ROOT / "lib" / "eadk.a" if IN_SDK else ROOT / "build" / "eadk.a"
+FIRMWARE = ROOT / "librecalc-firmware.bin" if IN_SDK else ROOT / "build" / "librecalc-firmware.bin"
+NO_EADK = "pass --eadk" if IN_SDK else "run `make eadk`"
 FLASH_START = 0x90000000
 STORAGE_START = 0x903C0000
 SLOT_B = range(0x90400000, 0x90800000)
@@ -321,13 +325,13 @@ def load_app(argument, eadk):
     if path.endswith(".lca"):
         return read_lca(Path(path).read_bytes())
     if not eadk.exists():
-        sys.exit(f"lcnwa: no EADK runtime at {eadk}: run `make eadk`")
+        sys.exit(f"lcnwa: no EADK runtime at {eadk}: {NO_EADK}")
     return read_lca(build_lca(Path(path), data and Path(data), eadk)[0])
 
 
 def dfu(args):
     if not args.eadk.exists():
-        sys.exit(f"lcnwa: no EADK runtime at {args.eadk}: run `make eadk`")
+        sys.exit(f"lcnwa: no EADK runtime at {args.eadk}: {NO_EADK}")
     if args.slot_b:
         start, end = SLOT_B.start, SLOT_B.stop
     else:
@@ -407,7 +411,7 @@ def install(device, image, relocations, name, slot):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--eadk", type=Path, default=ROOT / "build" / "eadk.a", help="EADK runtime library")
+    parser.add_argument("--eadk", type=Path, default=EADK, help="EADK runtime library")
     commands = parser.add_subparsers(dest="command", required=True)
 
     build = commands.add_parser("build", help="make an .lca that installs at any address")
@@ -439,7 +443,7 @@ def main():
     packed.add_argument("-o", "--output", required=True, type=Path, help="DFU file to write")
     packed.add_argument("--slot-b", action="store_true",
                         help="install into slot B (4 MiB); this erases a firmware installed there")
-    packed.add_argument("--firmware", type=Path, default=ROOT / "build" / "librecalc-firmware.bin",
+    packed.add_argument("--firmware", type=Path, default=FIRMWARE,
                         help="the installed firmware image, whose size is where the apps start")
     args = parser.parse_args()
 
@@ -449,7 +453,7 @@ def main():
         return icon(args.png, args.output)
     if args.command == "build":
         if not args.eadk.exists():
-            sys.exit(f"lcnwa: no EADK runtime at {args.eadk}: run `make eadk`")
+            sys.exit(f"lcnwa: no EADK runtime at {args.eadk}: {NO_EADK}")
         nwa, _, data = args.app.partition("=")
         lca, name = build_lca(Path(nwa), data and Path(data), args.eadk)
         args.output.write_bytes(lca)

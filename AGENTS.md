@@ -118,9 +118,7 @@ The app answers while its script list or shell is shown. The protocol is describ
 its power-off timeout within seconds. While Home is shown, `tools/lcnwa.py` installs external
 apps the same way: `python3 tools/lcnwa.py install APP.nwa --emulator`.
 
-**GUI** (only if a display is available and the user asks for it): `make run`. In
-**Tools → Project**, set **Keyboard** to **Revised**; otherwise the keys do
-nothing. F12 saves a screenshot.
+**GUI** (only if a display is available and the user asks for it): `make run`.
 
 ## Key indices
 
@@ -139,8 +137,7 @@ numbering.
 ## Known emulator limitations
 
 - **Keyboard wiring:** LibreCalc's bootloader uses the revised keyboard wiring
-  (PC9/PC11). Headless runs must set `N120_EXERCISE_KEYBOARD=revised`, and in
-  the GUI select **Keyboard: Revised**.
+  (PC9/PC11). Headless runs must set `N120_EXERCISE_KEYBOARD=revised`.
 - **Unsupported instructions** stop the run with `unsupported instruction at
   <pc>: <encoding>`. That is an emulator gap, not a LibreCalc bug: implement the
   instruction in the emulator (`emulator/src/cpu/decode/wide.rs` and

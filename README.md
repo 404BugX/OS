@@ -50,7 +50,7 @@ to 4 MiB of apps but no second firmware. The bootloader then shows slot B as `(L
 To install over USB, open Home on the calculator and run:
 
 ```sh
-python3 tools/lcnwa.py install game.nwa              # or big.nwa=data.bin, for external data
+python3 tools/lcnwa.py install game.nwa              # or game.nwa=data.bin, for external data
 python3 tools/lcnwa.py list
 python3 tools/lcnwa.py delete Game
 ```
@@ -94,7 +94,7 @@ if (lc_available()) lc_led_set(eadk_color_red);
 
 [NWA-demo](https://github.com/LibreCalc-org/NWA-demo) is a complete app that does this, and builds
 without this repository: each release ships `librecalc-sdk.tar.gz` (from `make sdk`), with the
-headers, `build/eadk.a`, `lcnwa.py` and the firmware image, which its Makefile downloads. Its icon
+headers, `lib/eadk.a`, `lcnwa.py` and the firmware image, which its Makefile downloads. Its icon
 comes from `lcnwa.py icon icon.png -o icon.o`, which does what nwlink's `png-icon-o` does.
 nwlink 1.0.0's runtime lacks `eadk_battery_*` and `eadk_usb_is_plugged`, so apps meant for
 Epsilon too should not call them.
