@@ -159,7 +159,7 @@ def link(nwa, data, eadk, address, end, directory):
 
     # lc_* are weak in librecalc.h, and a weak reference alone never pulls an archive member in.
     run(llvm_tool("ld.lld") + ["--script", str(script), "--gc-sections", "--allow-multiple-definition",
-                               "--undefined-glob", "lc_*",
+                               "--undefined-glob", "lc_*", "-z", "execstack",
                                *inputs, "-o", str(elf)], hint=hint)
     run(llvm_tool("llvm-objcopy") + ["-O", "binary", str(elf), str(binary)])
     image = binary.read_bytes()
