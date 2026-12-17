@@ -114,11 +114,11 @@ jobs:
             build/librecalc-firmware.dfu
             build/librecalc-sdk.tar.gz
 
-      - name: Trigger Librehax rebuild
+      - name: Trigger docs rebuild
         uses: peter-evans/repository-dispatch@v3
         with:
-          token: ${{ secrets.LIBREHAX_DISPATCH_TOKEN }}
-          repository: ${{ github.repository_owner }}/Librehax
+          token: ${{ secrets.DOCS_DISPATCH_TOKEN }}
+          repository: ${{ github.repository_owner }}/docs
           event-type: librecalc-updated
           client-payload: '{"tag": "${{ github.ref_name }}"}'
 
