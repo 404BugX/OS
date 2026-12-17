@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-use core::sync::atomic::{AtomicU32, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use stm32h7::stm32h725;
 
 use crate::mcu::{GPIOB, GPIOC, delay_us, set_field};
@@ -103,6 +103,16 @@ pub fn battery_percentage() -> Result<u8, &'static str> {
     // 1% is 6 mV, less than the ADC noise and the dips under load: average a reading a second.
     static MILLIVOLTS: AtomicU32 = AtomicU32::new(0);
     static SAMPLED_MS: AtomicU32 = AtomicU32::new(0);
+    // Last shown percentage + 1 (0: none yet) and whether a charger was attached then.
+    static SHOWN: AtomicU32 = AtomicU32::new(0);
+    static POWERED: AtomicBool = AtomicBool::new(false);
+    let powered = battery_is_charging() || crate::usb::usb_powered();
+    // Plugging or unplugging the charger shifts the measured voltage, which then settles for
+    // minutes: restart the average, and only let the percentage rise while powered and fall
+    // otherwise, so the shift never shows.
+    if POWERED.swap(powered, Ordering::Relaxed) != powered {
+        MILLIVOLTS.store(0, Ordering::Relaxed);
+    }
     let now = (crate::micros() / 1000) as u32;
     let mut average = MILLIVOLTS.load(Ordering::Relaxed);
     if average == 0 || now.wrapping_sub(SAMPLED_MS.load(Ordering::Relaxed)) >= 1000 {
@@ -115,5 +125,12 @@ pub fn battery_percentage() -> Result<u8, &'static str> {
         MILLIVOLTS.store(average, Ordering::Relaxed);
         SAMPLED_MS.store(now, Ordering::Relaxed);
     }
-    Ok(((average as f32 / 1000.0 - 3.6) * 166.0).clamp(0.0, 100.0) as u8)
+    let measured = ((average as f32 / 1000.0 - 3.6) * 166.0).clamp(0.0, 100.0) as u32;
+    let percent = match SHOWN.load(Ordering::Relaxed) {
+        0 => measured,
+        shown if powered => measured.max(shown - 1),
+        shown => measured.min(shown - 1),
+    };
+    SHOWN.store(percent + 1, Ordering::Relaxed);
+    Ok(percent as u8)
 }
