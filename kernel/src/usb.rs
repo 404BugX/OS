@@ -57,7 +57,7 @@ pub fn init() {
     let usb = UsbDeviceBuilder::new(allocator, UsbVidPid(0x0483, 0xA291))
         .strings(&[StringDescriptors::default()
             .manufacturer("LibreCalc")
-            .product("NumWorks Calculator")
+            .product("LibreCalc Calculator")
             .serial_number(core::str::from_utf8(serial).unwrap())])
         .unwrap()
         .device_release(0x0120)

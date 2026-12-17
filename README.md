@@ -40,6 +40,11 @@ Run the unit tests on your computer with `make test`. `make clean` removes `buil
 Use `build/librecalc-bootloader.dfu` to update the bootloader and call table together
 while keeping the external firmware.
 
+The bootloader's DFU menu entry writes only external flash (`0x90000000`), so use it for
+`build/librecalc-firmware.dfu`. To write internal flash, hold 6 while resetting the calculator:
+the LED turns blue and the STM32 ROM DFU bootloader starts. Flash
+`build/librecalc-bootloader.dfu` from there.
+
 ## External apps (NWA)
 
 LibreCalc runs NumWorks external apps (`.nwa`). `tools/lcnwa.py` links them with LibreCalc's EADK

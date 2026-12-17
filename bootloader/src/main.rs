@@ -72,10 +72,10 @@ fn main() -> ! {
     initialize_keyboard();
     if Key::Six.is_pressed(read_keyboard()) {
         Led::new().set_color(Rgb565::BLUE);
-        dfu::recovery();
-        // Recovery is a backup feature in case if initialization of the hardware fails
-        // You can still unbrick your unit by holding 6 at boot, if any code past this point fails.
-        // If any code before this point fails, good luck soldering an SWD: https://blog.ayabusa.dev/2025/11/07/lets-create-an-os-for-the-numworks-a-different-approach-part-2/
+        const ROM: u32 = 0x1FF0_9800;
+        let stack = unsafe { read_volatile(ROM as *const u32) };
+        let reset = unsafe { read_volatile((ROM + 4) as *const u32) };
+        unsafe { boot::jump(stack, reset, Some(ROM)) };
     }
 
     initialize_system(STOCK_CPU_MHZ);
@@ -157,40 +157,6 @@ fn main() -> ! {
                 }
             }
             if confirmed && selected == old_selected && selected == 2 {
-                if Key::Six.is_pressed(keys) {
-                    // STM32H725 ROM vector table (the system-memory region starts at 0x1FF00000).
-                    const ROM: u32 = 0x1FF0_9800;
-                    let stack = unsafe { read_volatile(ROM as *const u32) };
-                    let reset = unsafe { read_volatile((ROM + 4) as *const u32) };
-
-                    rcc.cr().modify(|_, w| w.hsion().set_bit().hsidiv().div1());
-                    assert!((0..5_000_000).any(|_| {
-                        let clocks = rcc.cr().read();
-                        clocks.hsirdy().bit_is_set() && clocks.hsidivf().bit_is_set()
-                    }));
-                    rcc.cfgr().modify(|_, w| w.sw().hsi());
-                    assert!((0..5_000_000).any(|_| rcc.cfgr().read().sws().is_hsi()));
-                    rcc.d1cfgr()
-                        .write(|w| w.d1cpre().div1().hpre().div1().d1ppre().div1());
-                    rcc.d2cfgr().write(|w| w.d2ppre1().div1().d2ppre2().div1());
-                    rcc.d3cfgr().write(|w| w.d3ppre().div1());
-                    rcc.cr().modify(|_, w| {
-                        w.pll1on()
-                            .clear_bit()
-                            .pll2on()
-                            .clear_bit()
-                            .pll3on()
-                            .clear_bit()
-                    });
-                    assert!((0..5_000_000).any(|_| {
-                        let clocks = rcc.cr().read();
-                        !clocks.pll1rdy().bit()
-                            && !clocks.pll2rdy().bit()
-                            && !clocks.pll3rdy().bit()
-                    }));
-
-                    unsafe { boot::jump(stack, reset, Some(ROM)) };
-                }
                 dfu::run(&mut display);
             }
             if confirmed && selected == old_selected && selected == 3 {

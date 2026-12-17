@@ -8,9 +8,8 @@ use embedded_graphics::{
     primitives::Rectangle,
 };
 use n0120_hardware::{
-    Console, Display, EXTERNAL_FLASH_END, EXTERNAL_FLASH_START, INTERNAL_FLASH_END,
-    INTERNAL_FLASH_START, Key, STOCK_CPU_MHZ, UsbBus, erase_external_flash, erase_internal_flash,
-    initialize_spi, initialize_usb, program_external_flash, program_internal_flash, read_keyboard,
+    Console, Display, EXTERNAL_FLASH_END, EXTERNAL_FLASH_START, Key, STOCK_CPU_MHZ, UsbBus,
+    erase_external_flash, initialize_spi, initialize_usb, program_external_flash, read_keyboard,
     reset, serial_number,
 };
 use usb_device::{
@@ -21,8 +20,7 @@ use usbd_dfu::{DFUClass, DFUManifestationError, DFUMemError, DFUMemIO};
 
 const TRANSFER_SIZE: u16 = 1024;
 
-struct Flash<const RECOVERY: bool> {
-    external: bool,
+struct Flash {
     buffer: [u8; TRANSFER_SIZE as usize],
     stored: usize,
 }
@@ -33,34 +31,27 @@ fn report(error: &'static str, address: u32) {
     interrupt::free(|cs| FAILURE.borrow(cs).set(Some((error, address))));
 }
 
-impl<const RECOVERY: bool> DFUMemIO for Flash<RECOVERY> {
-    const INITIAL_ADDRESS_POINTER: u32 = if RECOVERY {
-        INTERNAL_FLASH_START
+fn external_range(address: u32, length: usize) -> Result<(), DFUMemError> {
+    let end = address
+        .checked_add(length as u32)
+        .ok_or(DFUMemError::Address)?;
+    if (EXTERNAL_FLASH_START..EXTERNAL_FLASH_END).contains(&address) && end <= EXTERNAL_FLASH_END {
+        Ok(())
     } else {
-        EXTERNAL_FLASH_START
-    };
-    const MEM_INFO_STRING: &'static str = if RECOVERY {
-        "@Flash/0x08000000/04*128Kg"
-    } else {
-        "@Flash/0x08000000/04*128Kg/0x90000000/08*004Kg,01*032Kg,127*064Kg"
-    };
+        Err(DFUMemError::Address)
+    }
+}
+
+impl DFUMemIO for Flash {
+    const INITIAL_ADDRESS_POINTER: u32 = EXTERNAL_FLASH_START;
+    const MEM_INFO_STRING: &'static str = "@Flash/0x90000000/08*004Kg,01*032Kg,127*064Kg";
     const TRANSFER_SIZE: u16 = TRANSFER_SIZE;
     const PROGRAM_TIME_MS: u32 = 5;
     const ERASE_TIME_MS: u32 = 200;
     const FULL_ERASE_TIME_MS: u32 = 200;
 
     fn read(&mut self, address: u32, length: usize) -> Result<&[u8], DFUMemError> {
-        let end = address
-            .checked_add(length as u32)
-            .ok_or(DFUMemError::Address)?;
-        if !((INTERNAL_FLASH_START..INTERNAL_FLASH_END).contains(&address)
-            && end <= INTERNAL_FLASH_END
-            || self.external
-                && (EXTERNAL_FLASH_START..EXTERNAL_FLASH_END).contains(&address)
-                && end <= EXTERNAL_FLASH_END)
-        {
-            return Err(DFUMemError::Address);
-        }
+        external_range(address, length)?;
         Ok(unsafe { core::slice::from_raw_parts(address as *const u8, length) })
     }
 
@@ -77,56 +68,39 @@ impl<const RECOVERY: bool> DFUMemIO for Flash<RECOVERY> {
         if length != self.stored {
             return Err(DFUMemError::Write);
         }
-        let end = address
-            .checked_add(length as u32)
-            .ok_or(DFUMemError::Address)?;
         if length == 0 {
             return Err(DFUMemError::Address);
         }
+        external_range(address, length)?;
         let data = &self.buffer[..length];
-        if (INTERNAL_FLASH_START..INTERNAL_FLASH_END).contains(&address)
-            && end <= INTERNAL_FLASH_END
-        {
-            program_internal_flash(address, data).map_err(|_| DFUMemError::Prog)?;
-        } else if self.external
-            && (EXTERNAL_FLASH_START..EXTERNAL_FLASH_END).contains(&address)
-            && end <= EXTERNAL_FLASH_END
-        {
-            program_external_flash::<true>(address, data).map_err(|error| {
-                report(error, address);
-                DFUMemError::Prog
-            })?;
-            let programmed = unsafe { core::slice::from_raw_parts(address as *const u8, length) };
-            if programmed != data {
-                report("program verify failed", address);
-                return Err(DFUMemError::Verify);
-            }
-        } else {
-            return Err(DFUMemError::Address);
+        program_external_flash::<true>(address, data).map_err(|error| {
+            report(error, address);
+            DFUMemError::Prog
+        })?;
+        let programmed = unsafe { core::slice::from_raw_parts(address as *const u8, length) };
+        if programmed != data {
+            report("program verify failed", address);
+            return Err(DFUMemError::Verify);
         }
         self.stored = 0;
         Ok(())
     }
 
     fn erase(&mut self, address: u32) -> Result<(), DFUMemError> {
-        if (INTERNAL_FLASH_START..INTERNAL_FLASH_END).contains(&address) {
-            erase_internal_flash(address).map_err(|_| DFUMemError::Erase)
-        } else if self.external && (EXTERNAL_FLASH_START..EXTERNAL_FLASH_END).contains(&address) {
-            let result = erase_external_flash::<true>(address).and_then(|_| {
+        external_range(address, 1)?;
+        erase_external_flash::<true>(address)
+            .and_then(|_| {
                 let start = unsafe { core::slice::from_raw_parts(address as *const u8, 16) };
                 start
                     .iter()
                     .all(|byte| *byte == 0xFF)
                     .then_some(())
                     .ok_or("erase had no effect")
-            });
-            result.map_err(|error| {
+            })
+            .map_err(|error| {
                 report(error, address);
                 DFUMemError::Erase
             })
-        } else {
-            Err(DFUMemError::Address)
-        }
     }
 
     fn erase_all(&mut self) -> Result<(), DFUMemError> {
@@ -145,7 +119,7 @@ fn usb_device<'a>(
     UsbDeviceBuilder::new(allocator, UsbVidPid(0x0483, 0xA291))
         .strings(&[StringDescriptors::default()
             .manufacturer("LibreCalc")
-            .product("NumWorks Calculator")
+            .product("LibreCalc Calculator")
             .serial_number(core::str::from_utf8(serial).unwrap())])
         .unwrap()
         .device_release(0x0120)
@@ -155,17 +129,6 @@ fn usb_device<'a>(
 }
 
 pub fn run(display: &mut Display) -> ! {
-    let external = initialize_spi().is_ok();
-    let memory = cortex_m::singleton!(: [u32; 1024] = [0; 1024]).unwrap();
-    let allocator = initialize_usb(STOCK_CPU_MHZ * 500_000, memory);
-    let mut class = DFUClass::new(
-        &allocator,
-        Flash::<false> {
-            external,
-            buffer: [0; TRANSFER_SIZE as usize],
-            stored: 0,
-        },
-    );
     display.clear(Rgb565::BLACK).unwrap();
     let mut log = Console::new(
         display,
@@ -173,11 +136,21 @@ pub fn run(display: &mut Display) -> ! {
         Rgb565::WHITE,
         Rgb565::BLACK,
     );
-    writeln!(log, "DFU mode\nUSB 0483:a291").unwrap();
-    if !external {
-        writeln!(log, "External flash unavailable").unwrap();
+    if initialize_spi().is_err() {
+        writeln!(log, "External flash unavailable\nPress BACK to reboot").unwrap();
+        while !Key::Back.is_pressed(read_keyboard()) {}
+        reset();
     }
-    writeln!(log, "Press BACK to reboot").unwrap();
+    let memory = cortex_m::singleton!(: [u32; 1024] = [0; 1024]).unwrap();
+    let allocator = initialize_usb(STOCK_CPU_MHZ * 500_000, memory);
+    let mut class = DFUClass::new(
+        &allocator,
+        Flash {
+            buffer: [0; TRANSFER_SIZE as usize],
+            stored: 0,
+        },
+    );
+    writeln!(log, "DFU mode\nUSB 0483:a291\nPress BACK to reboot").unwrap();
     let serial = serial_number();
     let mut device = usb_device(&allocator, &serial);
 
@@ -191,23 +164,5 @@ pub fn run(display: &mut Display) -> ! {
         if Key::Back.is_pressed(read_keyboard()) {
             reset();
         }
-    }
-}
-
-pub fn recovery() -> ! {
-    let memory = cortex_m::singleton!(: [u32; 1024] = [0; 1024]).unwrap();
-    let allocator = initialize_usb(64_000_000, memory);
-    let mut class = DFUClass::new(
-        &allocator,
-        Flash::<true> {
-            external: false,
-            buffer: [0; TRANSFER_SIZE as usize],
-            stored: 0,
-        },
-    );
-    let serial = serial_number();
-    let mut device = usb_device(&allocator, &serial);
-    loop {
-        device.poll(&mut [&mut class]);
     }
 }
