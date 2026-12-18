@@ -268,10 +268,17 @@ impl Distribution {
                 // Bisection stops at a jump of the CDF, give or take rounding: settle it.
                 let reached = |k: f64| self.cdf(k) >= p * (1.0 - 1e-12);
                 let mut k = libm::ceil(invert(cdf, p, 0.0, a.max(1.0))).clamp(low, high);
-                while k > low && reached(k - 1.0) {
+                // Bounded: past 2^53, k ± 1 is k again.
+                for _ in 0..64 {
+                    if !(k > low && reached(k - 1.0)) {
+                        break;
+                    }
                     k -= 1.0;
                 }
-                while k < high && !reached(k) {
+                for _ in 0..64 {
+                    if !(k < high && !reached(k)) {
+                        break;
+                    }
                     k += 1.0;
                 }
                 k

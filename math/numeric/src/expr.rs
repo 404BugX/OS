@@ -307,14 +307,18 @@ fn apply2(func: Func2, a: f64, b: f64) -> f64 {
         Func2::Comb | Func2::Perm => match (integer(a), integer(b)) {
             (Some(n), Some(k)) if k <= n => {
                 let k = if func == Func2::Comb { k.min(n - k) } else { k };
-                (0..k).fold(1.0, |product, i| {
-                    let next = product * (n - i) as f64;
+                // The product grows, so it overflows within about 1000 steps however big k is.
+                let mut product = 1.0;
+                for i in 0..k {
+                    product *= (n - i) as f64;
                     if func == Func2::Comb {
-                        next / (i + 1) as f64
-                    } else {
-                        next
+                        product /= (i + 1) as f64;
                     }
-                })
+                    if product.is_infinite() {
+                        break;
+                    }
+                }
+                product
             }
             (Some(_), Some(_)) => 0.0,
             _ => f64::NAN,

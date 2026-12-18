@@ -2,7 +2,7 @@
 
 use crate::{App, Graph, message};
 use alloc::{format, string::String, vec, vec::Vec};
-use graphite_plot::{CURVES, Plot, Window, tick_label, tick_step};
+use graphite_plot::{CURVES, Plot, Window, tick_label, tick_step, ticks};
 use graphite_ui::{Align, Font, Ui, text_size};
 use librecalc_i18n::Lang;
 use librecalc_numeric::format as show;
@@ -58,7 +58,8 @@ fn histogram(app: &mut App, ui: &mut Ui, s: Lang) -> Result<String, crate::Error
         return Err(analysis.one.err().unwrap_or(crate::Error::Empty));
     };
     let [start, width] = bins(app);
-    let count = (libm::floor((max - start) / width).max(0.0) as usize + 1).min(BINS);
+    let last = libm::floor((max - start) / width).clamp(0.0, (BINS - 1) as f64);
+    let count = last as usize + 1;
     let mut counts = vec![0.0; count];
     for &(x, n) in &analysis.weighted {
         let bin = libm::floor((x - start) / width);
@@ -112,8 +113,7 @@ fn box_plots(app: &mut App, ui: &mut Ui, s: Lang) -> Result<String, crate::Error
     let mut plot = Plot::blank(WIDTH, HEIGHT, window, &ui.theme);
     let colors = plot.colors;
     let step = tick_step(window.x_min, window.x_max, f64::from(WIDTH) / 60.0);
-    let mut tick = libm::ceil(window.x_min / step) * step;
-    while tick <= window.x_max {
+    for tick in ticks(window.x_min, window.x_max, step) {
         plot.vertical(colors.grid, tick);
         let label = tick_label(tick, step);
         let size = text_size(&label, Font::Small);
@@ -127,7 +127,6 @@ fn box_plots(app: &mut App, ui: &mut Ui, s: Lang) -> Result<String, crate::Error
                 colors.label,
             );
         }
-        tick += step;
     }
     plot.horizontal(colors.axis, 0.0);
     let half = 0.22;

@@ -7,7 +7,7 @@ mod law;
 mod saved;
 
 use alloc::{format, string::String, vec::Vec};
-use graphite_plot::{Plot, Window, tick_label, tick_step};
+use graphite_plot::{Plot, Window, tick_label, tick_step, ticks};
 use graphite_ui::{Align, Font, Icon, Ui, color::*, text_size};
 use law::{Distribution, Invalid, Kind, Law};
 use librecalc_i18n::Lang;
@@ -162,8 +162,7 @@ fn x_axis(plot: &mut Plot, discrete: bool) {
     );
     let step = tick_step(x_min, x_max, f64::from(w) / 60.0);
     let step = if discrete { libm::ceil(step) } else { step };
-    let mut x = libm::ceil(x_min / step) * step;
-    while x <= x_max {
+    for x in ticks(x_min, x_max, step) {
         let column = libm::round(plot.window.column(x, w)) as i16;
         let text = tick_label(x, step);
         let size = text_size(&text, Font::Small);
@@ -181,7 +180,6 @@ fn x_axis(plot: &mut Plot, discrete: bool) {
         if left >= 0 && left + size.width <= w {
             plot.text_at(&text, left, row + 4, Font::Small, colors.label);
         }
-        x += step;
     }
 }
 

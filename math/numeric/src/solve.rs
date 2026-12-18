@@ -145,7 +145,11 @@ pub fn integral(f: &mut dyn FnMut(f64) -> f64, a: f64, b: f64) -> f64 {
     let (fa, fb, m) = (f(a), f(b), 0.5 * (a + b));
     let fm = f(m);
     let whole = (b - a) / 6.0 * (fa + 4.0 * fm + fb);
-    simpson(f, a, b, fa, fm, fb, whole, 1e-10, 40)
+    let tolerance = 1e-10 * libm::fabs(whole).max(1.0);
+    // An integral that needs more evaluations is undefined rather than freezing the calculator.
+    let mut budget = 250_000;
+    let result = simpson(f, a, b, fa, fm, fb, whole, tolerance, 40, &mut budget);
+    if budget == 0 { f64::NAN } else { result }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -159,7 +163,9 @@ fn simpson(
     whole: f64,
     tolerance: f64,
     depth: u32,
+    budget: &mut u32,
 ) -> f64 {
+    *budget = budget.saturating_sub(2);
     let m = 0.5 * (a + b);
     let (lm, rm) = (0.5 * (a + m), 0.5 * (m + b));
     let (flm, frm) = (f(lm), f(rm));
@@ -169,11 +175,32 @@ fn simpson(
     if !sum.is_finite() {
         return f64::NAN;
     }
-    if depth == 0 || libm::fabs(sum - whole) <= 15.0 * tolerance {
+    if depth == 0 || *budget == 0 || libm::fabs(sum - whole) <= 15.0 * tolerance {
         return sum + (sum - whole) / 15.0;
     }
-    simpson(f, a, m, fa, flm, fm, left, tolerance / 2.0, depth - 1)
-        + simpson(f, m, b, fm, frm, fb, right, tolerance / 2.0, depth - 1)
+    simpson(
+        f,
+        a,
+        m,
+        fa,
+        flm,
+        fm,
+        left,
+        tolerance / 2.0,
+        depth - 1,
+        budget,
+    ) + simpson(
+        f,
+        m,
+        b,
+        fm,
+        frm,
+        fb,
+        right,
+        tolerance / 2.0,
+        depth - 1,
+        budget,
+    )
 }
 
 pub fn derivative(f: &mut dyn FnMut(f64) -> f64, x: f64) -> f64 {

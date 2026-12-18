@@ -168,6 +168,20 @@ pub fn tick_step(min: f64, max: f64, count: f64) -> f64 {
     nice * power
 }
 
+/// The multiples of `step` from `min` to `max`: none when there are too many, or when `step` is
+/// too small to tell them apart.
+pub fn ticks(min: f64, max: f64, step: f64) -> impl Iterator<Item = f64> {
+    let first = libm::ceil(min / step) * step;
+    let span = (max - first) / step;
+    let distinct = min + step > min && max - step < max;
+    let count = if distinct && (0.0..=1000.0).contains(&span) {
+        span as usize + 1
+    } else {
+        0
+    };
+    (0..count).map(move |index| first + index as f64 * step)
+}
+
 pub fn tick_label(value: f64, step: f64) -> String {
     let value = if libm::fabs(value) < step * 1e-6 {
         0.0
@@ -258,9 +272,8 @@ impl Plot {
         let axis_column =
             libm::round(self.window.column(0.0, w)).clamp(0.0, f64::from(w - 1)) as i16;
 
-        let mut x = libm::ceil(x_min / x_step) * x_step;
         let mut labels = Vec::new();
-        while x <= x_max {
+        for x in ticks(x_min, x_max, x_step) {
             let column = libm::round(self.window.column(x, w)) as i16;
             self.rect(
                 Rect {
@@ -275,10 +288,8 @@ impl Plot {
             if libm::fabs(x) > x_step * 1e-6 {
                 labels.push((tick_label(x, x_step), column, true));
             }
-            x += x_step;
         }
-        let mut y = libm::ceil(y_min / y_step) * y_step;
-        while y <= y_max {
+        for y in ticks(y_min, y_max, y_step) {
             let row = libm::round(self.window.row(y, h)) as i16;
             self.rect(
                 Rect {
@@ -293,7 +304,6 @@ impl Plot {
             if libm::fabs(y) > y_step * 1e-6 {
                 labels.push((tick_label(y, y_step), row, false));
             }
-            y += y_step;
         }
         self.rect(
             Rect {
