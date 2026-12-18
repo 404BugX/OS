@@ -161,11 +161,23 @@ fn alloc_outside(
     })
 }
 
-/// Allocates a stack with a page below it that the owner cannot access, so an overflow faults
-/// instead of overwriting the owner's other memory.
+/// Allocates a stack with memory below it that the owner cannot access, so an overflow faults
+/// instead of overwriting the owner's other memory: the start of a region, which apps never
+/// reach below, or else a guard page.
 pub fn alloc_stack(owner: u32, size: usize, excluded: Range<usize>) -> Result<usize, Error> {
     with_memory(|memory| {
         let capacity = capacity(size)?;
+        let at_start = APP_RAM
+            .iter()
+            .filter(|region| region.len() >= capacity)
+            .map(|region| region.start)
+            .find(|&start| {
+                !(start < excluded.end && excluded.start < start + capacity)
+                    && !overlaps(memory, start..start + capacity)
+            });
+        if let Some(start) = at_start {
+            return place(memory, owner, start..start + capacity, false);
+        }
         let guard = find(memory, PAGE_SIZE + capacity, &excluded)?;
         let stack = guard + PAGE_SIZE;
         place(memory, owner | GUARD, guard..stack, false)?;
