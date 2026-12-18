@@ -424,7 +424,13 @@ pub fn parse(text: &str) -> Row {
         }
         out
     }
-    group(&mut text.chars())
+    let mut chars = text.chars();
+    let mut row = group(&mut chars);
+    // A `)` without its `(` ends the group: skip it, as typing it does, and read on.
+    while !chars.as_str().is_empty() {
+        row.extend(group(&mut chars));
+    }
+    row
 }
 
 /// The operand after `/`, `^` or `√`: `-`, then a number, a name with its arguments, a box or
@@ -783,4 +789,22 @@ fn lay(
         laid.fill(x, -line / 2, 1, line, style.accent);
     }
     laid
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn round_trip(text: &str) -> String {
+        let mut out = String::new();
+        write(&parse(text), &mut out);
+        out
+    }
+
+    #[test]
+    fn parse_skips_a_stray_closing_parenthesis() {
+        assert_eq!(round_trip("2)+3"), "2+3");
+        assert_eq!(round_trip("(1+2))*4"), "(1+2)*4");
+        assert_eq!(round_trip("(1+2)*4"), "(1+2)*4");
+    }
 }

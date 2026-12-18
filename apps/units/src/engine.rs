@@ -255,8 +255,9 @@ pub fn parse_unit_expr(raw: &str) -> Result<(f64, f64, Dim), &'static str> {
         if i >= bytes.len() {
             break;
         }
+        // m/s/s and J/kg.K: everything after the first `/` divides.
         if bytes[i] == b'/' {
-            in_denom = !in_denom;
+            in_denom = true;
             i += 1;
             continue;
         }
@@ -391,10 +392,11 @@ fn tokenize(expr: &str) -> Result<Vec<Tok>, &'static str> {
                     } else if ch == b'-' || ch == b'+' {
                         // Signe d'exposant uniquement apres une lettre ou '^' (ex: L-1 ou s^-2), pas "1m+1km"
                         let prev = b[i - 1];
-                        if (prev.is_ascii_alphabetic() || prev == b'^')
-                            && i + 1 < b.len()
-                            && b[i + 1].is_ascii_digit()
-                        {
+                        let digits = b[i + 1..].iter().take_while(|c| c.is_ascii_digit()).count();
+                        let after = &b[i + 1 + digits..];
+                        let quantity = after.first().is_some_and(u8::is_ascii_alphabetic)
+                            || after.len() > 1 && after[0] == b'.' && after[1].is_ascii_digit();
+                        if (prev.is_ascii_alphabetic() || prev == b'^') && digits > 0 && !quantity {
                             i += 1;
                         } else {
                             break;
@@ -487,21 +489,18 @@ impl Parser<'_> {
         if negative || matches!(self.peek(), Some(Tok::Plus)) {
             self.pos += 1;
         }
-        let mut quantity = self.parse_primary()?;
-        if negative {
-            quantity.val = -quantity.val;
-        }
-        Ok(quantity)
+        self.parse_primary(if negative { -1.0 } else { 1.0 })
     }
 
-    fn parse_primary(&mut self) -> Result<Quantity, &'static str> {
+    /// `sign` applies before a unit's offset: -5 degC is 268.15 K.
+    fn parse_primary(&mut self, sign: f64) -> Result<Quantity, &'static str> {
         let (mut quantity, affine) = match self.toks.get(self.pos) {
             Some(Tok::Num(n)) => {
                 let n = *n;
                 self.pos += 1;
                 (
                     Quantity {
-                        val: n,
+                        val: sign * n,
                         dim: Dim::NONE,
                     },
                     true,
@@ -509,18 +508,19 @@ impl Parser<'_> {
             }
             Some(Tok::Unit(_)) => (
                 Quantity {
-                    val: 1.0,
+                    val: sign,
                     dim: Dim::NONE,
                 },
                 true,
             ),
             Some(Tok::LParen) => {
                 self.pos += 1;
-                let inner = self.parse_expr()?;
+                let mut inner = self.parse_expr()?;
                 if !matches!(self.peek(), Some(Tok::RParen)) {
                     return Err(Lang::current().t("units.unclosed"));
                 }
                 self.pos += 1;
+                inner.val *= sign;
                 (inner, false)
             }
             _ => return Err(Lang::current().t("units.invalid_expression")),
@@ -550,8 +550,9 @@ pub fn evaluate(input: &str) -> Result<EvalOutput, &'static str> {
 
     let (expr_part, target_part) = trimmed
         .split_once("->")
-        .or_else(|| trimmed.split_once(" in "))
-        .or_else(|| trimmed.split_once(" en "))
+        // The last one: `3 in in cm` converts inches.
+        .or_else(|| trimmed.rsplit_once(" in "))
+        .or_else(|| trimmed.rsplit_once(" en "))
         .map_or((trimmed, None), |(expr, target)| {
             (expr, Some(target.trim()))
         });
@@ -648,7 +649,12 @@ pub fn format_f64(x: f64) -> String {
             v *= 10.0;
             exp -= 1;
         }
-        let scaled = (v * 10000.0 + 0.5) as u64;
+        let mut scaled = (v * 10000.0 + 0.5) as u64;
+        // 9.99995 rounds to 10.0000: 1e8, not 10e7.
+        if scaled >= 100_000 {
+            scaled /= 10;
+            exp += 1;
+        }
         let int_part = scaled / 10000;
         let frac_part = scaled % 10000;
         let frac_str = trim_zeros(frac_part, 4);

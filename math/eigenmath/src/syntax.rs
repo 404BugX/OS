@@ -97,6 +97,25 @@ fn split_call(text: &str) -> Result<(Vec<&str>, &str), MathErr> {
     Err(MathErr::Syntax)
 }
 
+/// The exponent the EE key types after a number, `E3` or `E-3`, and the length of its text.
+fn exponent(text: &str) -> Option<(String, usize)> {
+    let after = text.strip_prefix('E').or_else(|| text.strip_prefix('ᴇ'))?;
+    let (negative, digits) = match after.chars().next() {
+        Some(sign @ ('-' | '−')) => (true, &after[sign.len_utf8()..]),
+        Some('+') => (false, &after[1..]),
+        _ => (false, after),
+    };
+    let count = digits
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(digits.len());
+    if count == 0 {
+        return None;
+    }
+    let sign = if negative { "-" } else { "" };
+    let length = text.len() - digits.len() + count;
+    Some((format!("{sign}{}", &digits[..count]), length))
+}
+
 /// Eigenmath commands and keywords that mean something else in Calcul (or nothing).
 const RESERVED: &[&str] = &[
     "binding", "break", "clear", "clock", "do", "draw", "eval", "exit", "for", "last", "loop",
@@ -135,6 +154,21 @@ impl Translator {
             }
             rest = &rest[c.len_utf8()..];
             match c {
+                '0'..='9' | '.' => {
+                    let start = source.len() - rest.len() - 1;
+                    let length = rest
+                        .find(|c: char| !(c.is_ascii_digit() || c == '.'))
+                        .unwrap_or(rest.len());
+                    rest = &rest[length..];
+                    let mantissa = &source[start..source.len() - rest.len()];
+                    match exponent(rest) {
+                        Some((exponent, length)) => {
+                            out.push_str(&format!("({mantissa}*10^({exponent}))"));
+                            rest = &rest[length..];
+                        }
+                        None => out.push_str(mantissa),
+                    }
+                }
                 '√' if rest.starts_with('(') => out.push_str(" sqrt"),
                 '√' => {
                     // √2, √x: the operand is the number or name that follows.
@@ -452,7 +486,11 @@ pub fn from_eigenmath(text: &str) -> String {
     while let Some(c) = rest.chars().next() {
         if is_name_start(c) {
             let length = rest.find(|c| !is_name(c)).unwrap_or(rest.len());
-            out.push_str(match &rest[..length] {
+            let name = match rest[..length].strip_suffix(UNIT) {
+                Some(trig @ ("sin" | "cos" | "tan" | "arcsin" | "arccos" | "arctan")) => trig,
+                _ => &rest[..length],
+            };
+            out.push_str(match name {
                 "pi" => "π",
                 "log" => "ln",
                 "arcsin" => "asin",
@@ -488,6 +526,49 @@ pub fn from_eigenmath(text: &str) -> String {
         }
     }
     out
+}
+
+/// Marks the trigonometric functions of `in_angle_unit`, which Eigenmath doesn't know.
+const UNIT: &str = "unit";
+
+/// Rewrites the trigonometric functions of `text` (Eigenmath's notation, in radians) for angles
+/// in degrees or grads, `per_turn` to a half turn, as functions Eigenmath keeps as they are:
+/// once evaluated, `sin(1/18 pi)` is `sinunit(10)`. None when there are none.
+pub fn in_angle_unit(text: &str, per_turn: u32) -> Option<String> {
+    let mut out = String::new();
+    let mut rest = text;
+    let mut found = false;
+    while let Some(c) = rest.chars().next() {
+        if is_name_start(c) {
+            let length = rest.find(|c| !is_name(c)).unwrap_or(rest.len());
+            let name = &rest[..length];
+            rest = &rest[length..];
+            let inverse = match name {
+                "sin" | "cos" | "tan" => false,
+                "arcsin" | "arccos" | "arctan" => true,
+                _ => {
+                    out.push_str(name);
+                    continue;
+                }
+            };
+            let (args, after) = split_call(rest).ok()?;
+            let [arg] = args[..] else {
+                return None;
+            };
+            let arg = in_angle_unit(arg, per_turn).unwrap_or_else(|| arg.into());
+            rest = after;
+            found = true;
+            out.push_str(&if inverse {
+                format!("({name}{UNIT}({arg}) pi / {per_turn})")
+            } else {
+                format!("{name}{UNIT}(({arg}) {per_turn} / pi)")
+            });
+            continue;
+        }
+        out.push(c);
+        rest = &rest[c.len_utf8()..];
+    }
+    found.then_some(out)
 }
 
 /// True if `result` (Calcul's notation) still has free variables, like `2x + 1`: it has no
@@ -715,6 +796,37 @@ mod tests {
         assert_eq!(from_eigenmath("exp(1)"), "e");
         assert_eq!(from_eigenmath("log(x)"), "ln(x)");
         assert_eq!(from_eigenmath("arctan(x)"), "atan(x)");
+    }
+
+    #[test]
+    fn exponents_are_powers_of_ten() {
+        let translate = |input| to_eigenmath(input, AngleMode::Rad).unwrap().expression;
+        assert_eq!(translate("2E3"), "(2*10^(3))");
+        assert_eq!(translate("1.5E-3"), "(1.5*10^(-3))");
+        assert_eq!(translate("2E−3+1"), "(2*10^(-3))+1");
+        assert_eq!(translate("2E"), "2 E ");
+        assert_eq!(translate("x2E3"), " x2E3 ");
+    }
+
+    #[test]
+    fn trigonometry_is_rewritten_in_the_angle_unit() {
+        assert_eq!(
+            in_angle_unit("sin(1/18 pi)", 180).as_deref(),
+            Some("sinunit((1/18 pi) 180 / pi)")
+        );
+        assert_eq!(
+            in_angle_unit("180 arcsin(1/3) / pi", 180).as_deref(),
+            Some("180 (arcsinunit(1/3) pi / 180) / pi")
+        );
+        assert_eq!(
+            in_angle_unit("cos(sin(x))", 200).as_deref(),
+            Some("cosunit((sinunit((x) 200 / pi)) 200 / pi)")
+        );
+        assert_eq!(in_angle_unit("sinh(x) + xsin", 180), None);
+        assert_eq!(
+            from_eigenmath("arcsinunit(1/3) + xunit"),
+            "asin(1/3) + xunit"
+        );
     }
 
     #[test]

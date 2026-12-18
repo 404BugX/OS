@@ -153,20 +153,46 @@ fn decimals_as_fractions(text: &str) -> String {
         }
         let length = rest.find(|c: char| !is_number(c)).unwrap_or(rest.len());
         let number = &rest[..length];
-        match number.split_once('.') {
+        let number = match number.split_once('.') {
             Some((whole, fraction)) if !fraction.contains('.') && number != "." => {
                 let digits = format!("{whole}{fraction}");
                 let digits = match digits.trim_start_matches('0') {
                     "" => "0",
                     digits => digits,
                 };
-                out.push_str(&format!("({digits}/1{})", "0".repeat(fraction.len())));
+                format!("({digits}/1{})", "0".repeat(fraction.len()))
             }
-            _ => out.push_str(number),
-        }
+            _ => number.into(),
+        };
         rest = &rest[length..];
+        match exponent(rest) {
+            Some((exponent, length)) => {
+                out.push_str(&format!("({number}*10^({exponent}))"));
+                rest = &rest[length..];
+            }
+            None => out.push_str(&number),
+        }
     }
     out
+}
+
+/// The exponent the EE key types after a number, `E3` or `E-3`, and the length of its text.
+fn exponent(text: &str) -> Option<(String, usize)> {
+    let after = text.strip_prefix('E').or_else(|| text.strip_prefix('ᴇ'))?;
+    let (negative, digits) = match after.chars().next() {
+        Some(sign @ ('-' | '−')) => (true, &after[sign.len_utf8()..]),
+        Some('+') => (false, &after[1..]),
+        _ => (false, after),
+    };
+    let count = digits
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(digits.len());
+    if count == 0 {
+        return None;
+    }
+    let sign = if negative { "-" } else { "" };
+    let length = text.len() - digits.len() + count;
+    Some((format!("{sign}{}", &digits[..count]), length))
 }
 
 fn is_exact(text: &str) -> bool {
@@ -219,6 +245,9 @@ mod tests {
         assert_eq!(decimals_as_fractions(".5+3."), "(5/10)+(3/1)");
         assert_eq!(decimals_as_fractions("a2+12"), "a2+12");
         assert_eq!(decimals_as_fractions("√2/3"), "√2/3");
+        assert_eq!(decimals_as_fractions("-2E3"), "-(2*10^(3))");
+        assert_eq!(decimals_as_fractions("1.5E−3x"), "((15/10)*10^(-3))x");
+        assert_eq!(decimals_as_fractions("2E+x"), "2E+x");
     }
 
     #[test]

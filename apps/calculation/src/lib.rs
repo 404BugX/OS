@@ -243,7 +243,11 @@ fn main() -> u32 {
                 .unwrap_or_default();
             if let Ok(exact) = &result {
                 for name in core::iter::once("Ans").chain(name) {
-                    let _ = eigenmath::assign(name, exact);
+                    // A value Eigenmath can't read back, like `x = 2, y = 3`, isn't stored:
+                    // this app and the others keep the same, previous value.
+                    if eigenmath::assign(name, exact).is_err() {
+                        continue;
+                    }
                     variables.retain(|(saved, _)| saved != name);
                     variables.push((String::from(name), exact.clone()));
                     shared::set_variable(name, exact);

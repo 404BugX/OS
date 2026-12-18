@@ -138,6 +138,8 @@ pub fn golden(f: &mut dyn FnMut(f64) -> f64, mut a: f64, mut b: f64) -> f64 {
     if zero && f(0.0) <= f(x) { 0.0 } else { x }
 }
 
+const MAX_DEPTH: u32 = 40;
+
 pub fn integral(f: &mut dyn FnMut(f64) -> f64, a: f64, b: f64) -> f64 {
     if a == b {
         return 0.0;
@@ -145,10 +147,29 @@ pub fn integral(f: &mut dyn FnMut(f64) -> f64, a: f64, b: f64) -> f64 {
     let (fa, fb, m) = (f(a), f(b), 0.5 * (a + b));
     let fm = f(m);
     let whole = (b - a) / 6.0 * (fa + 4.0 * fm + fb);
-    let tolerance = 1e-10 * libm::fabs(whole).max(1.0);
+    // The size of the integral, from 64 pieces: three points can all miss it, as with sin²
+    // over whole turns.
+    let pieces = 64;
+    let h = (b - a) / f64::from(pieces);
+    let coarse = (1..pieces).fold(fa + fb, |sum, i| {
+        sum + f(a + f64::from(i) * h) * if i % 2 == 1 { 4.0 } else { 2.0 }
+    }) * h
+        / 3.0;
+    let tolerance = 1e-10 * libm::fabs(coarse).max(libm::fabs(whole)).max(1.0);
     // An integral that needs more evaluations is undefined rather than freezing the calculator.
     let mut budget = 250_000;
-    let result = simpson(f, a, b, fa, fm, fb, whole, tolerance, 40, &mut budget);
+    let result = simpson(
+        f,
+        a,
+        b,
+        fa,
+        fm,
+        fb,
+        whole,
+        tolerance,
+        MAX_DEPTH,
+        &mut budget,
+    );
     if budget == 0 { f64::NAN } else { result }
 }
 
@@ -175,7 +196,9 @@ fn simpson(
     if !sum.is_finite() {
         return f64::NAN;
     }
-    if depth == 0 || *budget == 0 || libm::fabs(sum - whole) <= 15.0 * tolerance {
+    // Before 32 pieces, estimates that agree may only sample a periodic function in step.
+    let refined = depth <= MAX_DEPTH - 5;
+    if depth == 0 || *budget == 0 || refined && libm::fabs(sum - whole) <= 15.0 * tolerance {
         return sum + (sum - whole) / 15.0;
     }
     simpson(
@@ -347,6 +370,17 @@ mod tests {
             2.0
         ));
         assert!(close(derivative(&mut |x| x * x * x, 2.0), 12.0));
+        let pi = core::f64::consts::PI;
+        assert!(close(integral(&mut |x: f64| x.sin().abs(), 0.0, 4.0 * pi), 8.0));
+        let mut sin2 = |x: f64| x.sin() * x.sin();
+        assert!(close(integral(&mut sin2, 0.0, 100.0 * pi), 50.0 * pi));
+        let mut evaluations = 0;
+        let mut x4 = |x: f64| {
+            evaluations += 1;
+            x.powi(4)
+        };
+        assert!(close(integral(&mut x4, 0.0, 1e4), 2e19));
+        assert!(evaluations < 10_000);
     }
 
     #[test]

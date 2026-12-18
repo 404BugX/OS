@@ -174,7 +174,8 @@ fn estimate(limit: &Limit, angle: AngleMode) -> Estimate {
     let scale = fine.abs().max(1.0);
     // The gap of a continuous f shrinks with h; a jump's doesn't.
     let jump = fine_gap > 1e-3 * scale && fine_gap > coarse_gap / 10.0;
-    if jump || fine.abs() > 1e6 || (fine - coarse).abs() > 1e-2 * scale {
+    // A large value isn't a blow-up by itself: 1/x² at 0 is 10⁶ at h = 10⁻³ but 10¹⁰ at 10⁻⁵.
+    if jump || (fine - coarse).abs() > 1e-2 * scale {
         return Estimate::Diverges;
     }
     Estimate::Value(if fine.abs() < 1e-5 { 0.0 } else { fine })

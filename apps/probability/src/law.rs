@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use librecalc_numeric::special::{
-    beta_inc, gamma_p, invert, ln_choose, ln_gamma, normal_cdf, normal_inv,
+    beta_inc_pair, gamma_p, gamma_q, invert, ln_choose, ln_gamma, normal_cdf, normal_inv,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -229,15 +229,16 @@ impl Distribution {
         match self.law {
             Law::Normal => normal_cdf((x - a) / b),
             Law::Student => {
-                let tail = 0.5 * beta_inc(a / 2.0, 0.5, a / (a + x * x));
+                let (near, far) = (a / (a + x * x), x * x / (a + x * x));
+                let tail = 0.5 * beta_inc_pair(a / 2.0, 0.5, near, far);
                 if x > 0.0 { 1.0 - tail } else { tail }
             }
             Law::ChiSquared => gamma_p(a / 2.0, x / 2.0),
-            Law::Fisher => beta_inc(a / 2.0, b / 2.0, a * x / (a * x + b)),
+            Law::Fisher => beta_inc_pair(a / 2.0, b / 2.0, a * x / (a * x + b), b / (a * x + b)),
             Law::Exponential => -libm::expm1(-a * x),
             Law::Uniform => (x - a) / (b - a),
-            Law::Binomial => beta_inc(a - k, k + 1.0, 1.0 - b),
-            Law::Poisson => 1.0 - gamma_p(k + 1.0, a),
+            Law::Binomial => beta_inc_pair(a - k, k + 1.0, 1.0 - b, b),
+            Law::Poisson => gamma_q(k + 1.0, a),
             Law::Geometric => -libm::expm1(k * libm::log1p(-a)),
         }
     }
@@ -263,7 +264,15 @@ impl Distribution {
             Law::Uniform => a + p * (b - a),
             Law::Student => invert(cdf, p, -1.0, 1.0),
             Law::ChiSquared | Law::Fisher => invert(cdf, p, 0.0, 1.0),
-            Law::Geometric => libm::ceil(libm::log1p(-p) / libm::log1p(-a)).max(1.0),
+            Law::Geometric => {
+                // Rounding can put the quotient just past a whole number the CDF reaches.
+                let k = libm::ceil(libm::log1p(-p) / libm::log1p(-a)).max(1.0);
+                if k > 1.0 && self.cdf(k - 1.0) >= p * (1.0 - 1e-12) {
+                    k - 1.0
+                } else {
+                    k
+                }
+            }
             Law::Binomial | Law::Poisson => {
                 // Bisection stops at a jump of the CDF, give or take rounding: settle it.
                 let reached = |k: f64| self.cdf(k) >= p * (1.0 - 1e-12);
@@ -398,5 +407,34 @@ mod tests {
             Distribution::new(Law::Uniform, [1.0, 1.0]),
             Err(Invalid::Order)
         );
+    }
+
+    #[test]
+    fn large_parameters() {
+        // Next to the normal approximation with its skewness term.
+        let poisson = law(Law::Poisson, 1e6, 0.0);
+        assert!(close(poisson.cdf(999_999.0), 0.499_867, 1e-5));
+        let chi = law(Law::ChiSquared, 1e7, 0.0);
+        assert!(close(chi.cdf(1e7), 0.500_059_5, 1e-6));
+        let student = law(Law::Student, 1e15, 0.0);
+        assert!(close(student.cdf(-1.0), 0.158_655_253_931_457, 1e-9));
+        let binomial = law(Law::Binomial, 1e7, 0.3);
+        assert!(close(binomial.cdf(3e6), 0.500_156, 1e-5));
+        assert!(close(
+            law(Law::Poisson, 1e17, 0.0).quantile(0.5),
+            1e17,
+            1e-12
+        ));
+    }
+
+    #[test]
+    fn geometric_quantile_reaches_its_steps() {
+        for p in [0.1, 0.3, 0.6, 0.7, 0.9] {
+            let geometric = law(Law::Geometric, p, 0.0);
+            for k in 1..6 {
+                let k = f64::from(k);
+                assert_eq!(geometric.quantile(geometric.cdf(k)), k);
+            }
+        }
     }
 }

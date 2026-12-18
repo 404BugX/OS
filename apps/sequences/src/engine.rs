@@ -3,10 +3,10 @@
 //!
 //! Recursive terms are kept in a cache per sequence and computed in increasing n, so `u(n)` in a
 //! definition is a lookup. A term that is asked for while its own sequence is being extended
-//! (a cycle, or a reference ahead such as `u(n+2)` in `u(n+1)=`) is NaN, and so is anything
-//! nested deeper than `MAX_DEPTH`.
+//! (a cycle, or a reference ahead such as `u(n+2)` in `u(n+1)=`) is NaN, as is an explicit term
+//! that needs itself, and anything nested deeper than `MAX_DEPTH`.
 
-use alloc::{string::String, vec::Vec};
+use alloc::{rc::Rc, string::String, vec::Vec};
 use librecalc_numeric::{Angle, Error, Expr, Names, parse, value_of};
 
 pub const NAMES: [&str; 3] = ["u", "v", "w"];
@@ -53,11 +53,13 @@ impl Default for Definition {
 pub struct Sequences {
     pub definitions: [Definition; 3],
     pub errors: [[Option<Error>; 3]; 3],
-    compiled: [Option<Expr>; 3],
+    compiled: [Option<Rc<Expr>>; 3],
     defined: [bool; 3],
     initial: [[f64; 2]; 3],
     cache: [Vec<f64>; 3],
     busy: [bool; 3],
+    /// The explicit terms being evaluated, to tell a cycle from a call at another n.
+    evaluating: Vec<(usize, i64)>,
     depth: u8,
 }
 
@@ -75,6 +77,7 @@ impl Sequences {
             initial: [[f64::NAN; 2]; 3],
             cache: Default::default(),
             busy: [false; 3],
+            evaluating: Vec::new(),
             depth: 0,
         };
         sequences.compile();
@@ -101,7 +104,10 @@ impl Sequences {
             self.cache[index].clear();
             let expr = parse(&definition.expr, &names, angle);
             self.defined[index] = expr.is_ok();
-            self.compiled[index] = expr.map_err(|error| errors[0] = Some(error)).ok();
+            self.compiled[index] = expr
+                .map_err(|error| errors[0] = Some(error))
+                .ok()
+                .map(Rc::new);
             if definition.expr.is_empty() {
                 errors[0] = None;
                 continue;
@@ -134,7 +140,13 @@ impl Sequences {
         }
         let kind = self.definitions[sequence].kind;
         if kind == Kind::Explicit {
-            return self.evaluate(sequence, n);
+            if self.evaluating.contains(&(sequence, n)) {
+                return f64::NAN;
+            }
+            self.evaluating.push((sequence, n));
+            let value = self.evaluate(sequence, n);
+            self.evaluating.pop();
+            return value;
         }
         let offset = (n - start) as usize;
         if let Some(&value) = self.cache[sequence].get(offset) {
@@ -158,8 +170,7 @@ impl Sequences {
     }
 
     fn evaluate(&mut self, sequence: usize, n: i64) -> f64 {
-        // Taken: an explicit sequence that calls itself gets NaN.
-        let Some(expr) = self.compiled[sequence].take() else {
+        let Some(expr) = self.compiled[sequence].clone() else {
             return f64::NAN;
         };
         self.depth += 1;
@@ -170,7 +181,6 @@ impl Sequences {
             _ => f64::NAN,
         });
         self.depth -= 1;
-        self.compiled[sequence] = Some(expr);
         value
     }
 

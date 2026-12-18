@@ -9,7 +9,6 @@ publish = false
 shared-library = []
 
 [lib]
-test = false
 bench = false
 
 [dependencies]

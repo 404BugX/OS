@@ -25,16 +25,62 @@ pub fn ln_choose(n: f64, k: f64) -> f64 {
     ln_gamma(n + 1.0) - ln_gamma(k + 1.0) - ln_gamma(n - k + 1.0)
 }
 
-pub fn gamma_p(a: f64, x: f64) -> f64 {
+/// ln(1 + d) − d, without the cancellation of computing it so for small d.
+fn log1pmx(d: f64) -> f64 {
+    if libm::fabs(d) > 0.5 {
+        return libm::log1p(d) - d;
+    }
+    let (mut power, mut sum) = (d, 0.0);
+    for n in 2..100 {
+        power *= -d;
+        let term = power / f64::from(n);
+        sum += term;
+        if libm::fabs(term) <= libm::fabs(sum) * 1e-17 {
+            break;
+        }
+    }
+    sum
+}
+
+/// ln Γ(z) − ((z − ½) ln z − z + ½ ln 2π), for z ≥ 10.
+fn stirling(z: f64) -> f64 {
+    let w = 1.0 / (z * z);
+    (1.0 / 12.0 - w * (1.0 / 360.0 - w / 1260.0)) / z
+}
+
+const LN_SQRT_2PI: f64 = 0.918_938_533_204_672_8;
+
+/// Iterations for the series and fractions below: they take about √a for a large a.
+fn iterations(a: f64) -> usize {
+    1000 + (10.0 * libm::sqrt(a)) as usize
+}
+
+/// Past this, Wilson and Hilferty's approximation of P(a, x) is closer than the series.
+const GAMMA_LARGE: f64 = 1e9;
+
+/// e⁻ˣ xᵃ / Γ(a), without subtracting the huge logarithms of a large a.
+fn gamma_front(a: f64, x: f64) -> f64 {
+    if a < 10.0 {
+        return libm::exp(-x + a * libm::log(x) - ln_gamma(a));
+    }
+    libm::exp(a * log1pmx((x - a) / a) + 0.5 * libm::log(a) - LN_SQRT_2PI - stirling(a))
+}
+
+/// P(a, x) = γ(a, x) / Γ(a), and Q(a, x) = 1 − P(a, x) without the cancellation.
+fn gamma_pq(a: f64, x: f64) -> (f64, f64) {
     if x.is_nan() || a <= 0.0 || x < 0.0 {
-        return f64::NAN;
+        return (f64::NAN, f64::NAN);
     }
     if x == 0.0 {
-        return 0.0;
+        return (0.0, 1.0);
+    }
+    if a > GAMMA_LARGE {
+        let z = (libm::cbrt(x / a) - 1.0 + 1.0 / (9.0 * a)) * libm::sqrt(9.0 * a);
+        return (normal_cdf(z), normal_cdf(-z));
     }
     if x < a + 1.0 {
         let (mut term, mut sum, mut n) = (1.0 / a, 1.0 / a, a);
-        for _ in 0..1000 {
+        for _ in 0..iterations(a) {
             n += 1.0;
             term *= x / n;
             sum += term;
@@ -42,10 +88,20 @@ pub fn gamma_p(a: f64, x: f64) -> f64 {
                 break;
             }
         }
-        (sum * libm::exp(-x + a * libm::log(x) - ln_gamma(a))).min(1.0)
+        let p = (sum * gamma_front(a, x)).min(1.0);
+        (p, 1.0 - p)
     } else {
-        1.0 - gamma_q_fraction(a, x)
+        let q = gamma_q_fraction(a, x).min(1.0);
+        (1.0 - q, q)
     }
+}
+
+pub fn gamma_p(a: f64, x: f64) -> f64 {
+    gamma_pq(a, x).0
+}
+
+pub fn gamma_q(a: f64, x: f64) -> f64 {
+    gamma_pq(a, x).1
 }
 
 fn gamma_q_fraction(a: f64, x: f64) -> f64 {
@@ -54,7 +110,7 @@ fn gamma_q_fraction(a: f64, x: f64) -> f64 {
     let mut c = 1.0 / TINY;
     let mut d = 1.0 / b;
     let mut h = d;
-    for i in 1..1000 {
+    for i in 1..iterations(a) {
         let an = -(i as f64) * (i as f64 - a);
         b += 2.0;
         d = an * d + b;
@@ -72,25 +128,64 @@ fn gamma_q_fraction(a: f64, x: f64) -> f64 {
             break;
         }
     }
-    libm::exp(-x + a * libm::log(x) - ln_gamma(a)) * h
+    gamma_front(a, x) * h
 }
 
 pub fn beta_inc(a: f64, b: f64, x: f64) -> f64 {
+    beta_inc_pair(a, b, x, 1.0 - x)
+}
+
+/// I_x(a, b), given x and y = 1 − x, whichever is small being exact: 1 − x loses the digits
+/// of an x close to 1.
+pub fn beta_inc_pair(a: f64, b: f64, x: f64, y: f64) -> f64 {
     if x.is_nan() || a <= 0.0 || b <= 0.0 || !(0.0..=1.0).contains(&x) {
         return f64::NAN;
     }
-    if x == 0.0 || x == 1.0 {
-        return x;
+    if x == 0.0 || y == 0.0 {
+        return if x == 0.0 { 0.0 } else { 1.0 };
     }
-    let front = libm::exp(
-        ln_gamma(a + b) - ln_gamma(a) - ln_gamma(b) + a * libm::log(x) + b * libm::log(1.0 - x),
-    );
+    let front = beta_front(a, b, x, y);
     // The fraction converges fast below this point; use the symmetry above it.
     if x < (a + 1.0) / (a + b + 2.0) {
         front * beta_fraction(a, b, x) / a
     } else {
-        1.0 - front * beta_fraction(b, a, 1.0 - x) / b
+        1.0 - front * beta_fraction(b, a, y) / b
     }
+}
+
+/// xᵃ yᵇ / B(a, b), without subtracting the huge logarithms of a large a or b.
+fn beta_front(a: f64, b: f64, x: f64, y: f64) -> f64 {
+    let ln_x = if x < 0.5 {
+        libm::log(x)
+    } else {
+        libm::log1p(-y)
+    };
+    let ln_y = if y < 0.5 {
+        libm::log(y)
+    } else {
+        libm::log1p(-x)
+    };
+    let (small, large) = if a < b { (a, b) } else { (b, a) };
+    if large < 1e4 {
+        return libm::exp(a * ln_x + b * ln_y - ln_gamma(a) - ln_gamma(b) + ln_gamma(a + b));
+    }
+    if small < 10.0 {
+        // ln Γ(large + small) − ln Γ(large), by Stirling's formula.
+        let ratio = (large - 0.5) * libm::log1p(small / large) + small * libm::log(large + small)
+            - small
+            + stirling(large + small)
+            - stirling(large);
+        return libm::exp(a * ln_x + b * ln_y - ln_gamma(small) + ratio);
+    }
+    // Around the mean a / (a + b), as a·ln(1 + d₁) + b·ln(1 + d₂) with a·d₁ + b·d₂ = 0.
+    let (d1, d2) = ((x * b - y * a) / a, (y * a - x * b) / b);
+    libm::exp(
+        a * log1pmx(d1) + b * log1pmx(d2) + 0.5 * libm::log(a * b / (a + b))
+            - LN_SQRT_2PI
+            - stirling(a)
+            - stirling(b)
+            + stirling(a + b),
+    )
 }
 
 fn beta_fraction(a: f64, b: f64, x: f64) -> f64 {
@@ -103,7 +198,7 @@ fn beta_fraction(a: f64, b: f64, x: f64) -> f64 {
     }
     d = 1.0 / d;
     let mut h = d;
-    for m in 1..1000 {
+    for m in 1..iterations(a.min(b)) {
         let m = m as f64;
         let m2 = 2.0 * m;
         let aa = m * (b - m) * x / ((qam + m2) * (a + m2));

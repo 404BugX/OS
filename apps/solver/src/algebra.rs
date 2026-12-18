@@ -253,12 +253,17 @@ fn durand_kerner(c: &[f64]) -> Vec<Complex> {
 }
 
 pub fn rank(rows: &[Vec<f64>]) -> usize {
-    let mut a: Vec<Vec<f64>> = rows.to_vec();
-    let columns = a.first().map_or(0, Vec::len);
-    let scale = a
+    // Each row scaled to its largest entry, so that equations of different sizes, like
+    // 2E11·x = 1 and y = 2, are judged alike.
+    let mut a: Vec<Vec<f64>> = rows
         .iter()
-        .flatten()
-        .fold(0.0f64, |m, &v| m.max(libm::fabs(v)));
+        .map(|row| {
+            let size = row.iter().fold(0.0f64, |m, &v| m.max(libm::fabs(v)));
+            let size = if size > 0.0 { size } else { 1.0 };
+            row.iter().map(|v| v / size).collect()
+        })
+        .collect();
+    let columns = a.first().map_or(0, Vec::len);
     let mut rank = 0;
     for col in 0..columns {
         if rank == a.len() {
@@ -267,7 +272,7 @@ pub fn rank(rows: &[Vec<f64>]) -> usize {
         let pivot = (rank..a.len())
             .max_by(|&i, &j| libm::fabs(a[i][col]).total_cmp(&libm::fabs(a[j][col])))
             .unwrap_or(rank);
-        if libm::fabs(a[pivot][col]) <= 1e-10 * scale {
+        if libm::fabs(a[pivot][col]) <= 1e-10 {
             continue;
         }
         a.swap(rank, pivot);
@@ -342,4 +347,21 @@ pub fn solutions(f: &mut dyn FnMut(f64) -> f64, a: f64, b: f64, limit: usize) ->
             }
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn equations_of_different_sizes_have_a_unique_solution() {
+        let matrix = [vec![2e11, 0.0], vec![0.0, 1.0]];
+        let System::Unique(x) = linear_system(&matrix, &[1.0, 2.0]) else {
+            panic!("not unique");
+        };
+        assert!((x[0] - 5e-12).abs() < 1e-20 && x[1] == 2.0);
+        let singular = [vec![1.0, 2.0], vec![2.0, 4.0]];
+        assert_eq!(linear_system(&singular, &[1.0, 2.0]), System::Infinite);
+        assert_eq!(linear_system(&singular, &[1.0, 3.0]), System::None);
+    }
 }

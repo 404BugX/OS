@@ -290,7 +290,8 @@ fn format_species_part(symbol: &str, count: u8, delta_e: i8) -> String {
     if delta_e != 0 {
         let magnitude = delta_e.unsigned_abs();
         if magnitude > 1 {
-            if count > 1 {
+            // A digit after a count or a capital is a count: S2- is S₂⁻, S^2- is S²⁻.
+            if count > 1 || !symbol.ends_with(|c: char| c.is_ascii_lowercase()) {
                 out.push('^');
             }
             let _ = write!(out, "{magnitude}");

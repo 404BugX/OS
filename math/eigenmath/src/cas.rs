@@ -100,14 +100,18 @@ fn error_kind(message: &str) -> MathErr {
     }
 }
 
-/// Evaluates `input`, written in Calcul's syntax, and writes the exact result in Calcul's
-/// notation to `out`.
-pub fn eval(input: &str, out: &mut [u8]) -> Result<usize, MathErr> {
-    let angle = match ANGLE.load(Ordering::Relaxed) {
+fn angle() -> AngleMode {
+    match ANGLE.load(Ordering::Relaxed) {
         1 => AngleMode::Deg,
         2 => AngleMode::Grad,
         _ => AngleMode::Rad,
-    };
+    }
+}
+
+/// Evaluates `input`, written in Calcul's syntax, and writes the exact result in Calcul's
+/// notation to `out`.
+pub fn eval(input: &str, out: &mut [u8]) -> Result<usize, MathErr> {
+    let angle = angle();
     let result = if let Some(factors) = syntax::factor_integer(input) {
         factors
     } else if let Some((polynomial, x)) = syntax::factor_call(input)? {
@@ -127,7 +131,18 @@ pub fn eval(input: &str, out: &mut [u8]) -> Result<usize, MathErr> {
                 Err(err) => result = Err(err),
             }
         }
-        let result = result?;
+        let mut result = result?;
+        // Eigenmath answers in radians: `sin(1/18 pi)` is shown, and read again, as sin(10).
+        let per_turn = match angle {
+            AngleMode::Rad => None,
+            AngleMode::Deg => Some(180),
+            AngleMode::Grad => Some(200),
+        };
+        if let Some(text) = per_turn.and_then(|per_turn| syntax::in_angle_unit(&result, per_turn))
+            && let Ok(text) = run(&text)
+        {
+            result = text;
+        }
         if !request.unknowns.is_empty() {
             syntax::from_eigenmath_system(&result, &request.unknowns)?
         } else if request.list {
@@ -164,6 +179,7 @@ pub fn assign(name: &str, value: &str) -> Result<(), MathErr> {
     if name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric()) {
         return Err(MathErr::Syntax);
     }
-    let value = syntax::to_eigenmath(value, AngleMode::Rad)?.expression;
+    // Results are written in the angle unit: sin(10) in degrees.
+    let value = syntax::to_eigenmath(value, angle())?.expression;
     run(&alloc::format!("{name} = ({value})")).map(drop)
 }
