@@ -12,6 +12,8 @@ use librecalc_abi::{Error, USB_BLOCK_SIZE};
 const MAGIC: &[u8; 4] = b"LCPY";
 const HEADER: usize = 10;
 const BLOCKS_PER_POLL: usize = 16;
+/// A request that stops arriving for this long is dropped, so the next one is read on its own.
+const STALE_US: u64 = 2_000_000;
 
 const OK: u8 = 0;
 const BAD_REQUEST: u8 = 1;
@@ -30,12 +32,18 @@ struct Channel {
     received: Vec<u8>,
     reply: Vec<u8>,
     sent: usize,
+    /// The bytes still to come of a request too large to read, which are thrown away.
+    skip: usize,
+    /// When bytes last arrived.
+    heard: u64,
 }
 
 static CHANNEL: Global<Channel> = Global::new(Channel {
     received: Vec::new(),
     reply: Vec::new(),
     sent: 0,
+    skip: 0,
+    heard: 0,
 });
 
 pub fn poll() -> (Action, u64) {
@@ -45,22 +53,32 @@ pub fn poll() -> (Action, u64) {
         if !channel.send() {
             return (action, 10);
         }
+        let mut heard = false;
         for _ in 0..BLOCKS_PER_POLL {
             let length = channel.received.len();
             channel.received.resize(length + USB_BLOCK_SIZE, 0);
             let result = librecalc_abi::usb_read(&mut channel.received[length..]);
             let read = *result.as_ref().unwrap_or(&0) as usize;
             channel.received.truncate(length + read);
+            heard |= read > 0;
             match result {
                 Ok(_) if read == USB_BLOCK_SIZE => {}
                 Ok(_) => break,
                 Err(Error::EPIPE) => {
                     connected = false;
                     channel.received.clear();
+                    channel.skip = 0;
                     break;
                 }
                 Err(_) => break,
             }
+        }
+        let now = librecalc_abi::uptime().unwrap_or(0);
+        if heard {
+            channel.heard = now;
+        } else if now.saturating_sub(channel.heard) >= STALE_US {
+            channel.received.clear();
+            channel.skip = 0;
         }
         if let Some((command, name, data)) = channel.request() {
             let (status, payload, next) = handle(command, &name, &data);
@@ -94,6 +112,12 @@ impl Channel {
     }
 
     fn request(&mut self) -> Option<(u8, Vec<u8>, Vec<u8>)> {
+        let skipped = self.skip.min(self.received.len());
+        self.received.drain(..skipped);
+        self.skip -= skipped;
+        if self.skip > 0 {
+            return None;
+        }
         let start = self
             .received
             .windows(MAGIC.len())
@@ -111,7 +135,11 @@ impl Channel {
         let name_length = usize::from(self.received[5]);
         let data_length = u32::from_le_bytes(self.received[6..10].try_into().unwrap()) as usize;
         if data_length > scripts::MAX_SIZE {
-            self.received.drain(..HEADER);
+            // Its name and data must not be read as requests.
+            self.skip = HEADER + name_length + data_length;
+            let skipped = self.skip.min(self.received.len());
+            self.received.drain(..skipped);
+            self.skip -= skipped;
             return Some((0, Vec::new(), Vec::new()));
         }
         let end = HEADER + name_length + data_length;

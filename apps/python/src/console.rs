@@ -63,6 +63,16 @@ pub fn print(text: &str, kind: Kind) {
         while size > LIMIT && log.len() > 1 {
             size -= log.remove(0).1.len() + 1;
         }
+        // A line printed without end keeps only its last LIMIT bytes.
+        if size > LIMIT
+            && let Some((_, line)) = log.last_mut()
+        {
+            let mut cut = size - LIMIT;
+            while !line.is_char_boundary(cut) {
+                cut += 1;
+            }
+            line.drain(..cut);
+        }
     });
 }
 

@@ -255,6 +255,10 @@ static mp_obj_t pyplot_hist(size_t n_args, const mp_obj_t *args, mp_map_t *kw_ar
         if (bin_count < 1) {
             mp_raise_ValueError(MP_ERROR_TEXT("bins must be positive"));
         }
+        // Their byte sizes below would wrap around.
+        if ((size_t)bin_count > SIZE_MAX / sizeof(size_t) - 1) {
+            m_malloc_fail(SIZE_MAX);
+        }
         float low = INFINITY, high = -INFINITY;
         for (size_t i = 0; i < count; i++) {
             include(&low, &high, value(x, count, i));
