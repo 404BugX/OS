@@ -19,12 +19,19 @@ unsafe extern "C" fn svc_entry() {
         "bx r0",
         "1:",
         "mrs r0, PSP",
+        "mov r1, lr",
+        "push {{r0, lr}}",
+        "bl {app_stack}",
+        "pop {{r1, lr}}",
+        "cbnz r0, 2f",
+        "mov r0, r1",
         "tst lr, #0x10",
         "it eq",
         "vstmdbeq r0!, {{s16-s31}}",
         "stmdb r0!, {{r4-r11, lr}}",
         "msr PSP, r0",
         "bl {app_call}",
+        "2:",
         "ldmia r0!, {{r4-r11, lr}}",
         "tst lr, #0x10",
         "it eq",
@@ -33,6 +40,7 @@ unsafe extern "C" fn svc_entry() {
         "bx lr",
         kernel_call = sym kernel_call,
         app_call = sym app_call,
+        app_stack = sym app_stack,
     );
 }
 
@@ -47,6 +55,17 @@ extern "C" fn kernel_call(frame: &mut ExceptionFrame, exc_return: u32) -> u32 {
         control::write(control);
     }
     0xFFFF_FFFD
+}
+
+/// Returns 0 when the app owns the memory below `psp` that the entry pushes its registers to;
+/// otherwise ends the app and returns the stack pointer of the next one.
+extern "C" fn app_stack(psp: usize, exc_return: u32) -> usize {
+    let length = if exc_return & 0x10 == 0 { 36 + 64 } else { 36 };
+    let (owner, _) = process::current().expect("app SVC without a process");
+    match psp.checked_sub(length) {
+        Some(start) if memory::owns(owner, start, length) => 0,
+        _ => process::exit(owner, Err(Error::EFAULT)),
+    }
 }
 
 extern "C" fn app_call(stack_ptr: usize) -> usize {

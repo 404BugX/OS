@@ -148,33 +148,54 @@ pub fn alloc(owner: u32, size: usize, heap: bool) -> Result<usize, Error> {
     alloc_outside(owner, size, heap, external).or_else(|_| alloc_outside(owner, size, heap, 0..0))
 }
 
-pub fn alloc_outside(
+fn alloc_outside(
     owner: u32,
     size: usize,
     heap: bool,
     excluded: Range<usize>,
 ) -> Result<usize, Error> {
     with_memory(|memory| {
-        if size == 0 {
-            return Err(Error::EINVAL);
-        }
-
-        let pages = size.div_ceil(PAGE_SIZE);
-
-        if pages > PAGE_COUNT {
-            return Err(Error::ENOMEM);
-        }
-
-        let capacity = pages * PAGE_SIZE;
-        let address = APP_RAM
-            .iter()
-            .filter(|region| region.len() >= capacity)
-            .flat_map(|region| (region.start..=region.end - capacity).step_by(PAGE_SIZE))
-            .filter(|&address| !(address < excluded.end && excluded.start < address + capacity))
-            .find(|&address| !overlaps(memory, address..address + capacity))
-            .ok_or(Error::ENOMEM)?;
+        let capacity = capacity(size)?;
+        let address = find(memory, capacity, &excluded)?;
         place(memory, owner, address..address + capacity, heap)
     })
+}
+
+/// Allocates a stack with a page below it that the owner cannot access, so an overflow faults
+/// instead of overwriting the owner's other memory.
+pub fn alloc_stack(owner: u32, size: usize, excluded: Range<usize>) -> Result<usize, Error> {
+    with_memory(|memory| {
+        let capacity = capacity(size)?;
+        let guard = find(memory, PAGE_SIZE + capacity, &excluded)?;
+        let stack = guard + PAGE_SIZE;
+        place(memory, owner | GUARD, guard..stack, false)?;
+        place(memory, owner, stack..stack + capacity, false)
+            .inspect_err(|_| free_owned_by(memory, owner | GUARD))
+    })
+}
+
+/// Marks the owner of a stack guard page.
+const GUARD: u32 = 1 << 31;
+
+fn capacity(size: usize) -> Result<usize, Error> {
+    if size == 0 {
+        return Err(Error::EINVAL);
+    }
+    let pages = size.div_ceil(PAGE_SIZE);
+    if pages > PAGE_COUNT {
+        return Err(Error::ENOMEM);
+    }
+    Ok(pages * PAGE_SIZE)
+}
+
+fn find(memory: &Memory, capacity: usize, excluded: &Range<usize>) -> Result<usize, Error> {
+    APP_RAM
+        .iter()
+        .filter(|region| region.len() >= capacity)
+        .flat_map(|region| (region.start..=region.end - capacity).step_by(PAGE_SIZE))
+        .filter(|&address| !(address < excluded.end && excluded.start < address + capacity))
+        .find(|&address| !overlaps(memory, address..address + capacity))
+        .ok_or(Error::ENOMEM)
 }
 
 /// Allocates exactly `range`, which apps cannot free; `ENOMEM` when any of it is taken.
@@ -244,13 +265,18 @@ pub fn free(owner: u32, address: usize) -> Result<(), Error> {
 
 pub fn free_by_owner(owner: u32) {
     with_memory(|memory| {
-        for slot in &mut memory.allocations {
-            if slot
-                .as_ref()
-                .is_some_and(|allocation| allocation.owner == owner)
-            {
-                *slot = None;
-            }
-        }
+        free_owned_by(memory, owner);
+        free_owned_by(memory, owner | GUARD);
     })
+}
+
+fn free_owned_by(memory: &mut Memory, owner: u32) {
+    for slot in &mut memory.allocations {
+        if slot
+            .as_ref()
+            .is_some_and(|allocation| allocation.owner == owner)
+        {
+            *slot = None;
+        }
+    }
 }

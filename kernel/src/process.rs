@@ -2,7 +2,7 @@
 use core::cell::RefCell;
 use cortex_m::{
     interrupt::Mutex,
-    peripheral::{FPU, SCB},
+    peripheral::{DCB, FPU, SCB},
 };
 use librecalc_abi::{AppHeader, Error, ExternalAppHeader, app::APP_MAGIC};
 use n0120_hardware::NWA_RAM;
@@ -103,6 +103,8 @@ pub fn init() {
         (*SCB::PTR).shcsr.modify(|value| value | 0b111 << 16);
         (*SCB::PTR).shpr[7].write(0xF0);
         (*FPU::PTR).fpccr.modify(|value| value & !(1 << 30));
+        // MON_EN: without a debugger, BKPT goes to DebugMonitor (an app fault), not HardFault.
+        (*DCB::PTR).demcr.modify(|value| value | 1 << 16);
     }
 }
 pub fn app_at(address: u32) -> Option<App> {
@@ -149,6 +151,9 @@ pub fn launch(owner: u32, app: App) -> Result<usize, Error> {
         let paused = processes.iter().position(|entry| {
             entry.is_some_and(|p| p.state == State::Paused && p.app.address() == app.address())
         });
+        if paused.is_some_and(|slot| descends_from(processes, owner, slot as u32 + 1)) {
+            return Err(Error::EBUSY);
+        }
         save(processes, owner)?;
 
         let (id, next) = match paused {
@@ -165,6 +170,27 @@ pub fn launch(owner: u32, app: App) -> Result<usize, Error> {
         let stack_ptr = restore(process, id, Ok(0));
         next.map(|_| stack_ptr)
     })
+}
+
+fn descends_from(processes: &Processes, mut id: u32, ancestor: u32) -> bool {
+    for _ in 0..MAX_PROCESSES {
+        match paused_parent(processes, id) {
+            Some(parent) if parent == ancestor => return true,
+            Some(parent) => id = parent,
+            None => return false,
+        }
+    }
+    true
+}
+
+/// The parent of `id`, if it still waits paused in its slot.
+fn paused_parent(processes: &Processes, id: u32) -> Option<u32> {
+    let parent = processes
+        .get(id.checked_sub(1)? as usize)?
+        .as_ref()?
+        .parent?;
+    let slot = processes.get(parent.checked_sub(1)? as usize)?.as_ref()?;
+    (slot.state == State::Paused).then_some(parent)
 }
 
 pub fn exit(owner: u32, result: Result<u32, Error>) -> usize {
@@ -184,7 +210,8 @@ pub fn exit(owner: u32, result: Result<u32, Error>) -> usize {
         let mut parent = None;
         if let Some(slot) = owner.checked_sub(1) {
             crate::usb::release(owner);
-            parent = processes[slot as usize].take().and_then(|p| p.parent);
+            parent = paused_parent(processes, owner);
+            processes[slot as usize] = None;
             memory::free_by_owner(owner);
         }
         let Some(id) = parent else {
@@ -200,7 +227,7 @@ pub fn exit(owner: u32, result: Result<u32, Error>) -> usize {
 pub fn pause(owner: u32) -> Result<usize, Error> {
     cortex_m::interrupt::free(|cs| {
         let processes = &mut *PROCESSES.borrow(cs).borrow_mut();
-        let Some(id) = processes[owner as usize - 1].and_then(|p| p.parent) else {
+        let Some(id) = paused_parent(processes, owner) else {
             return Err(Error::ENOENT);
         };
 
@@ -260,16 +287,18 @@ fn create(processes: &mut Processes, app: App, parent: Option<u32>) -> Result<us
     }
     take_globals(id)?;
     let (stack, files) = match app {
-        App::Native(_) => (memory::alloc(id, STACK_SIZE, false), Ok(0)),
+        App::Native(_) => {
+            let external = NWA_RAM.start as usize..NWA_RAM.end as usize;
+            let stack = memory::alloc_stack(id, STACK_SIZE, external)
+                .or_else(|_| memory::alloc_stack(id, STACK_SIZE, 0..0));
+            (stack, Ok(0))
+        }
         App::External(external) => {
             let ram = NWA_RAM.start as usize..NWA_RAM.end as usize;
             let files = memory::alloc_at(id, ram)
                 .and_then(|_| epsilon_storage::prepare(id, crate::external_apps::region(external)));
             let excluded = epsilon_storage::N0110_RAM;
-            (
-                memory::alloc_outside(id, STACK_SIZE, false, excluded),
-                files,
-            )
+            (memory::alloc_stack(id, STACK_SIZE, excluded), files)
         }
     };
     let (stack, files) = stack
@@ -325,6 +354,8 @@ unsafe extern "C" fn fault_entry() {
         ".thumb_set BusFault, MemoryManagement",
         ".global UsageFault",
         ".thumb_set UsageFault, MemoryManagement",
+        ".global DebugMonitor",
+        ".thumb_set DebugMonitor, MemoryManagement",
         kernel = sym HardFault,
         fault = sym fault,
     );
@@ -337,6 +368,8 @@ unsafe extern "C" {
 extern "C" fn fault() -> usize {
     let scb = unsafe { &*SCB::PTR };
     unsafe { scb.cfsr.write(scb.cfsr.read()) };
+    // DFSR, which a BKPT sets.
+    unsafe { (0xE000_ED30 as *mut u32).write_volatile(u32::MAX) };
     let (id, _) = current().expect("app fault without a process");
     exit(id, Err(Error::EFAULT))
 }
