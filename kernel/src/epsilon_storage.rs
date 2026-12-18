@@ -12,6 +12,8 @@ use crate::{memory, process::GLOBALS, storage};
 
 const SIZE: usize = 42 * 1024;
 const PREFIX: &[u8] = b"nwa/";
+/// Where the part of a file past the store's largest value goes.
+const REST: &[u8] = b"nwx/";
 const MAGIC: [u8; 4] = 0xBADD_0BEE_u32.to_be_bytes();
 const SLOT_INFO_MAGIC: u32 = 0xEFEE_DBBA;
 const USERLAND_MAGIC: u32 = 0xDEC0_EDFE;
@@ -66,7 +68,8 @@ fn fill(files: &mut [u8]) {
         let Ok(content) = storage::get(key) else {
             continue;
         };
-        let size = 2 + name.len() + 1 + content.len();
+        let rest = storage::get(&key_for(REST, name)).unwrap_or(&[]);
+        let size = 2 + name.len() + 1 + content.len() + rest.len();
         // Two zero bytes must stay after the last file.
         if name.is_empty() || name.contains(&0) || size > u16::MAX.into() || at + size + 2 > SIZE {
             continue;
@@ -75,7 +78,9 @@ fn fill(files: &mut [u8]) {
         record[..2].copy_from_slice(&(size as u16).to_le_bytes());
         record[2..2 + name.len()].copy_from_slice(name);
         record[2 + name.len()] = 0;
-        record[3 + name.len()..].copy_from_slice(content);
+        let (first, second) = record[3 + name.len()..].split_at_mut(content.len());
+        first.copy_from_slice(content);
+        second.copy_from_slice(rest);
         at += size;
     }
 }
@@ -85,23 +90,50 @@ pub fn save(files: usize) {
     if !parse(files, |_, _| {}) {
         return;
     }
-    let mut key = [0; 64];
-    key[..PREFIX.len()].copy_from_slice(PREFIX);
     parse(files, |name, content| {
-        if let Some(target) = key.get_mut(PREFIX.len()..PREFIX.len() + name.len()) {
-            target.copy_from_slice(name);
-            let _ = storage::set(&key[..PREFIX.len() + name.len()], content);
+        if PREFIX.len() + name.len() > KEY {
+            return;
         }
+        let (first, rest) = content.split_at(content.len().min(storage::MAX_VALUE));
+        let _ = storage::set(&key_for(PREFIX, name), first);
+        let rest_key = key_for(REST, name);
+        let _ = if rest.is_empty() {
+            storage::del(&rest_key)
+        } else {
+            storage::set(&rest_key, rest)
+        };
     });
-    let mut index = 0;
-    while let Ok(stored) = storage::keys(PREFIX, index) {
-        let mut kept = false;
-        parse(files, |name, _| kept |= name == &stored[PREFIX.len()..]);
-        key[..stored.len()].copy_from_slice(stored);
-        if kept || storage::del(&key[..stored.len()]).is_err() {
-            index += 1;
+    for prefix in [PREFIX, REST] {
+        let mut index = 0;
+        while let Ok(stored) = storage::keys(prefix, index) {
+            let mut kept = false;
+            parse(files, |name, _| kept |= name == &stored[prefix.len()..]);
+            let key = key_for(stored, &[]);
+            if kept || storage::del(&key).is_err() {
+                index += 1;
+            }
         }
     }
+}
+
+const KEY: usize = 64;
+
+struct Key([u8; KEY], usize);
+
+impl core::ops::Deref for Key {
+    type Target = [u8];
+    fn deref(&self) -> &[u8] {
+        &self.0[..self.1]
+    }
+}
+
+/// `prefix` then `name`, which must fit in `KEY` bytes together.
+fn key_for(prefix: &[u8], name: &[u8]) -> Key {
+    let mut key = [0; KEY];
+    let length = prefix.len() + name.len();
+    key[..prefix.len()].copy_from_slice(prefix);
+    key[prefix.len()..length].copy_from_slice(name);
+    Key(key, length)
 }
 
 fn parse(files: &[u8], mut file: impl FnMut(&[u8], &[u8])) -> bool {

@@ -37,9 +37,12 @@ impl Default for Inputs {
 }
 
 fn put(out: &mut Vec<u8>, text: &str) {
-    let text = &text.as_bytes()[..text.len().min(u8::MAX as usize)];
-    out.push(text.len() as u8);
-    out.extend_from_slice(text);
+    let mut length = text.len().min(u8::MAX as usize);
+    while !text.is_char_boundary(length) {
+        length -= 1;
+    }
+    out.push(length as u8);
+    out.extend_from_slice(&text.as_bytes()[..length]);
 }
 
 impl Inputs {

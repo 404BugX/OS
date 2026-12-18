@@ -11,7 +11,7 @@ const MAGIC: &[u8; 4] = b"LCST";
 const HEADER: u32 = 8;
 const RECORD: u32 = 8;
 const MAX_KEY: usize = 64;
-const MAX_VALUE: usize = 32 * 1024;
+pub const MAX_VALUE: usize = 32 * 1024;
 const MAX_KEYS: usize = 256;
 
 #[derive(Clone, Copy)]
