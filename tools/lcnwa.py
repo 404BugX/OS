@@ -127,7 +127,8 @@ def run(command, cwd=None, hint=None):
     result = subprocess.run(command, cwd=cwd, capture_output=True, text=True)
     if result.returncode != 0:
         message = hint(result.stderr) if hint else None
-        sys.exit(f"lcnwa: {message or Path(command[0]).name + ' failed:\n' + result.stderr.strip()}")
+        message = message or f"{Path(command[0]).name} failed:\n{result.stderr.strip()}"
+        sys.exit(f"lcnwa: {message}")
 
 
 def external_data_object(data, directory):
