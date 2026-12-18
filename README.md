@@ -4,7 +4,7 @@ LibreCalc is an experimental, independent operating system project for the
 NumWorks N0120 calculator.
 
 ## Installation
-You need an exploit like [Slothax](https://slothax.andrei1010.dev) or [Librehax](https://librehax.andrei1010.dev/) to unlock the stock bootloader and overwrite it with LibreCalc.
+You need an exploit like [Slothax](https://slothax.librecalc.nl) or [Librehax](https://librehax.librecalc.nl/) to unlock the stock bootloader and overwrite it with LibreCalc.
 
 If you want to install LibreCalc using SWD, check https://blog.ayabusa.dev/2025/11/07/lets-create-an-os-for-the-numworks-a-different-approach-part-2/
 
