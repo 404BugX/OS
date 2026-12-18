@@ -28,6 +28,7 @@ pub fn to_eigenmath(input: &str, angle: AngleMode) -> Result<Request, MathErr> {
         list: false,
         base_10: false,
         brackets: Vec::new(),
+        depth: 0,
     };
     let mut expression = translator.expression(input)?;
     if !translator.brackets.is_empty() {
@@ -54,7 +55,11 @@ struct Translator {
     /// The `[` still open: true for an index, `A[1]`, false for a vector or matrix, `[1,2]`,
     /// which Eigenmath writes `(1,2)`.
     brackets: Vec<bool>,
+    depth: usize,
 }
+
+/// How deeply calls may nest, so that translating fits in an app's stack.
+const MAX_DEPTH: usize = 32;
 
 fn is_name_start(c: char) -> bool {
     c.is_ascii_alphabetic() || c == '_'
@@ -100,6 +105,16 @@ const RESERVED: &[&str] = &[
 
 impl Translator {
     fn expression(&mut self, source: &str) -> Result<String, MathErr> {
+        if self.depth >= MAX_DEPTH {
+            return Err(MathErr::OutOfMemory);
+        }
+        self.depth += 1;
+        let result = self.translate(source);
+        self.depth -= 1;
+        result
+    }
+
+    fn translate(&mut self, source: &str) -> Result<String, MathErr> {
         let mut out = String::new();
         let mut rest = source;
         while let Some(c) = rest.chars().next() {

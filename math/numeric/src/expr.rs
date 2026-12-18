@@ -353,6 +353,7 @@ pub fn parse(text: &str, names: &Names, angle: Angle) -> Result<Expr, Error> {
         at: 0,
         names,
         ops: Vec::new(),
+        depth: 0,
     };
     parser.sum()?;
     if parser.at != parser.chars.len() {
@@ -384,7 +385,11 @@ struct Parser<'a> {
     at: usize,
     names: &'a Names<'a>,
     ops: Vec<Op>,
+    depth: usize,
 }
+
+/// How deeply operands may nest, so that parsing fits in an app's stack.
+const MAX_DEPTH: usize = 32;
 
 impl Parser<'_> {
     fn peek(&self) -> Option<char> {
@@ -439,7 +444,21 @@ impl Parser<'_> {
         }
     }
 
+    fn nested(&mut self, parse: fn(&mut Self) -> Result<(), Error>) -> Result<(), Error> {
+        if self.depth >= MAX_DEPTH {
+            return Err(Error::TooComplex);
+        }
+        self.depth += 1;
+        let result = parse(self);
+        self.depth -= 1;
+        result
+    }
+
     fn unary(&mut self) -> Result<(), Error> {
+        self.nested(Self::signed)
+    }
+
+    fn signed(&mut self) -> Result<(), Error> {
         match self.peek() {
             Some('-' | '−') => {
                 self.at += 1;
@@ -477,6 +496,10 @@ impl Parser<'_> {
     }
 
     fn primary(&mut self) -> Result<(), Error> {
+        self.nested(Self::operand)
+    }
+
+    fn operand(&mut self) -> Result<(), Error> {
         let Some(c) = self.peek() else {
             return Err(Error::Syntax);
         };

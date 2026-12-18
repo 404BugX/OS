@@ -25,6 +25,19 @@ pub enum Item {
 
 pub type Row = Vec<Item>;
 
+/// How deeply boxes may nest, so that laying them out fits in an app's stack.
+const MAX_DEPTH: usize = 32;
+
+fn depth(row: &[Item]) -> usize {
+    row.iter()
+        .map(|item| match item {
+            Item::Node(_, boxes) => 1 + boxes.iter().map(|row| depth(row)).max().unwrap_or(0),
+            Item::Char(_) => 0,
+        })
+        .max()
+        .unwrap_or(0)
+}
+
 #[derive(Default)]
 pub struct Editor {
     pub root: Row,
@@ -127,6 +140,9 @@ impl Editor {
 
     /// Inserts an empty `kind` and puts the cursor in its box `slot`.
     pub fn node(&mut self, kind: Kind, slot: usize) {
+        if self.path.len() >= MAX_DEPTH {
+            return;
+        }
         let boxes = if matches!(kind, Kind::Fraction | Kind::Root) {
             2
         } else {
@@ -150,6 +166,7 @@ impl Editor {
             let pos = self.pos;
             let row = at(&mut self.root, &self.path);
             match c {
+                '/' if self.path.len() >= MAX_DEPTH => {}
                 '/' => {
                     // The operand before the cursor becomes the numerator.
                     let start = operand_start(row, pos);
@@ -194,7 +211,21 @@ impl Editor {
         if self.text().len() + text.len() > 160 {
             return;
         }
+        let parens = text.chars().scan(0usize, |open, c| {
+            match c {
+                '(' => *open += 1,
+                ')' => *open = open.saturating_sub(1),
+                _ => {}
+            }
+            Some(*open)
+        });
+        if parens.max().unwrap_or(0) > MAX_DEPTH {
+            return;
+        }
         let items = parse(text);
+        if self.path.len() + depth(&items) > MAX_DEPTH {
+            return;
+        }
         let (pos, count) = (self.pos, items.len());
         at(&mut self.root, &self.path).splice(pos..pos, items);
         self.pos += count;
