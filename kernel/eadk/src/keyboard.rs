@@ -63,12 +63,14 @@ extern "C" fn eadk_event_get(timeout: *mut i32) -> u16 {
             break event;
         }
         let until = deadline.min(repeat.map_or(u64::MAX, |(_, _, due)| due));
-        if now >= until {
-            break NONE;
-        }
+        // Scans even when the time is up: polling with no timeout must still see keys, and
+        // HOME, force-close and OnOff only work while the kernel waits for keys.
         let keys = scan_after(
             held,
-            (until - now).saturating_mul(1000).min(u32::MAX.into()) as u32,
+            until
+                .saturating_sub(now)
+                .saturating_mul(1000)
+                .min(u32::MAX.into()) as u32,
         );
         SEEN.set(keys);
         let pressed = keys & !held & KEYS;
@@ -77,6 +79,9 @@ extern "C" fn eadk_event_get(timeout: *mut i32) -> u16 {
             let event = event(key, keys);
             REPEAT.set(repeats(event).then(|| (key, event, millis() + DELAY_BEFORE_REPEAT)));
             break event;
+        }
+        if millis() >= deadline {
+            break NONE;
         }
     };
     if let Some(timeout) = timeout {

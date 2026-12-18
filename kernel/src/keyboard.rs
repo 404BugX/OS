@@ -150,6 +150,15 @@ pub fn wait_event(owner: u32, next: &mut Option<usize>, previous: u64, timeout_u
     }
 }
 
+/// Waits until `end` like `wait_event`, so that OnOff, auto-off and force-close still work.
+pub fn sleep_until(owner: u32, next: &mut Option<usize>, end: u64) {
+    let mut keys = u64::MAX;
+    while next.is_none() && micros() < end {
+        let timeout = (end - micros()).min(u32::MAX.into()) as u32;
+        keys = wait_event(owner, next, keys, timeout);
+    }
+}
+
 fn update_keys(keys: u64, owner: u32, next: &mut Option<usize>) -> u64 {
     let (keys, force_close) = cortex_m::interrupt::free(|cs| {
         let state = STATE.borrow(cs);

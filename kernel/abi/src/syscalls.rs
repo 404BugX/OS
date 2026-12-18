@@ -121,6 +121,9 @@ macro_rules! syscall_definitions {
             }
             0x41 => fn sleep_us(microseconds: u32) -> () {
                 let end = n0120_hardware::micros() + u64::from(microseconds);
+                if owner != 0 {
+                    crate::keyboard::sleep_until(owner, next, end);
+                }
                 while n0120_hardware::micros() < end {
                     n0120_hardware::sleep_until(end.min(crate::keyboard::screen_deadline(false).0));
                 }
