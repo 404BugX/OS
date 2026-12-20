@@ -82,6 +82,15 @@ const CONTRIBUTORS: &[Contributor] = &[
     },
 ];
 
+/// How deep a page is, to slide forwards when going deeper and backwards when coming back.
+fn depth(page: Page) -> u8 {
+    match page {
+        Page::Main => 0,
+        Page::Math | Page::Display | Page::System | Page::About => 1,
+        Page::Precision | Page::Time | Page::Contributors => 2,
+    }
+}
+
 fn main() -> u32 {
     let mut page = Page::Main;
     let mut precision_input = get_precision().to_string();
@@ -434,9 +443,9 @@ fn main() -> u32 {
                     }
                 }
             });
-        // Each page opens at its first item.
+        // Each page opens at its first item, sliding in from the side it comes from.
         if page != before {
-            ui.set_focus(0);
+            ui.transition(depth(page) > depth(before));
         }
     })
 }

@@ -227,7 +227,7 @@ impl Ui {
         let response = self.item(|ui| {
             ui.text(label);
             ui.spacer();
-            ui.row().width(120).align(Align::Center).show(|ui| {
+            ui.row().width(120).height(20).align(Align::Center).show(|ui| {
                 ui.column()
                     .height(4)
                     .radius(2)
