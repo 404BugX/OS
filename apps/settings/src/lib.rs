@@ -81,6 +81,11 @@ const CONTRIBUTORS: &[Contributor] = &[
         role: "Dev",
         avatar: include_bytes!("img/ipro.rgb565"),
     },
+    Contributor {
+        github: "@404BugX",
+        role: "Dev",
+        avatar: include_bytes!("img/404bugx.rgb565"),
+    },
 ];
 
 fn byte_size(size: u32) -> String {
