@@ -82,6 +82,18 @@ pub fn keys(prefix: &[u8], index: u32) -> Result<&'static [u8], Error> {
     })
 }
 
+/// Bytes of the live records (their header, key and value), and the room for them in one half.
+pub fn stats() -> (u32, u32) {
+    with(|store| {
+        let used = store.records[..store.count]
+            .iter()
+            .map(|&at| parts(at).3 - at)
+            .sum();
+        Ok((used, HALF - HEADER))
+    })
+    .unwrap_or((0, HALF - HEADER))
+}
+
 /// Works on a copy, so that interrupts stay on between flash operations. The first call finds the
 /// half in use, or starts an empty store.
 fn with<R>(operation: impl FnOnce(&mut Store) -> Result<R, Error>) -> Result<R, Error> {
