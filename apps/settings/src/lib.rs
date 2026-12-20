@@ -178,6 +178,23 @@ fn main() -> u32 {
                             let _ = librecalc_abi::set_setting(setting::THEME, light.into());
                         });
 
+                    let accents = s.list("settings.accents");
+                    let accent_index =
+                        setting(setting::ACCENT).unwrap_or(0) as usize % accents.len();
+                    if ui
+                        .color_row(
+                            s.t("settings.accent"),
+                            graphite_ui::ACCENTS[accent_index].base,
+                            accents[accent_index],
+                        )
+                        .clicked
+                    {
+                        let _ = librecalc_abi::set_setting(
+                            setting::ACCENT,
+                            ((accent_index + 1) % accents.len()) as u32,
+                        );
+                    }
+
                     let raw = setting(setting::BRIGHTNESS).unwrap_or(8);
                     let bright = if raw == 0 { 8 } else { raw.min(15) as i16 };
                     ui.slider(s.t("settings.brightness"), bright, 15)

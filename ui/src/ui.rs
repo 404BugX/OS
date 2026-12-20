@@ -51,6 +51,66 @@ const LIGHT: Theme = Theme {
     focus_text: SKY_800,
 };
 
+/// The colour shades each accent setting needs: the base accent, the light theme focus and
+/// ring, and the light/dark focus text.
+#[derive(Clone, Copy)]
+pub struct Accent {
+    pub base: u16,
+    pub strong: u16,
+    pub soft: u16,
+    pub pale: u16,
+    pub deep: u16,
+}
+
+/// Accents, in the order of `setting::ACCENT`: Bleu, Violet, Vert, Orange, Rose.
+pub const ACCENTS: [Accent; 5] = [
+    Accent {
+        base: SKY_400,
+        strong: SKY_500,
+        soft: SKY_300,
+        pale: SKY_100,
+        deep: SKY_800,
+    },
+    Accent {
+        base: VIOLET_400,
+        strong: VIOLET_500,
+        soft: VIOLET_300,
+        pale: VIOLET_100,
+        deep: VIOLET_800,
+    },
+    Accent {
+        base: EMERALD_400,
+        strong: EMERALD_500,
+        soft: EMERALD_300,
+        pale: EMERALD_100,
+        deep: EMERALD_800,
+    },
+    Accent {
+        base: AMBER_400,
+        strong: AMBER_500,
+        soft: AMBER_300,
+        pale: AMBER_100,
+        deep: AMBER_800,
+    },
+    Accent {
+        base: ROSE_400,
+        strong: ROSE_500,
+        soft: ROSE_300,
+        pale: ROSE_100,
+        deep: ROSE_800,
+    },
+];
+
+fn with_accent(theme: Theme, light: bool, accent: Accent) -> Theme {
+    Theme {
+        accent: accent.base,
+        focus: if light { accent.strong } else { accent.base },
+        ring: if light { accent.soft } else { accent.base },
+        focus_text: if light { accent.deep } else { accent.pale },
+        ..theme
+    }
+}
+
 const SCREEN: Rect = Rect {
     x: 0,
     y: 0,
@@ -213,11 +273,9 @@ pub fn run(mut app: impl FnMut(&mut Ui)) -> u32 {
     };
     let mut previous = Vec::new();
     loop {
-        ui.theme = if librecalc_abi::setting(setting::THEME) == Ok(1) {
-            LIGHT
-        } else {
-            DARK
-        };
+        let light = librecalc_abi::setting(setting::THEME) == Ok(1);
+        let index = librecalc_abi::setting(setting::ACCENT).unwrap_or(0) as usize % ACCENTS.len();
+        ui.theme = with_accent(if light { LIGHT } else { DARK }, light, ACCENTS[index]);
         ui.now = librecalc_abi::uptime().unwrap_or(0);
         // Widgets take the keys they use, so remember whether this frame had any.
         let keys = ui.keys;

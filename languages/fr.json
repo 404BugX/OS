@@ -337,6 +337,8 @@
     "polar": "Exponentielle",
     "complex_format": "Forme complexe",
     "light_theme": "Thème clair",
+    "accent": "Couleur d'accent",
+    "accents": ["Bleu", "Violet", "Vert", "Orange", "Rose"],
     "brightness": "Luminosité",
     "large": "Grand",
     "small": "Petit",
