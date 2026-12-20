@@ -20,6 +20,8 @@ pub const PAGE_COUNT: usize = (n0120_hardware::AXI_SRAM_SIZE + n0120_hardware::D
     / PAGE_SIZE;
 pub const APP_REGION_COUNT: usize = PAGE_COUNT / 8;
 
+pub const NWA_FS: Range<usize> = 0x2400_8000..0x2401_3000;
+
 pub const APP_RAM: [Range<usize>; 4] = [
     AXI_SRAM.start as usize..AXI_SRAM.end as usize,
     DTCM.start as usize + n0120_hardware::KERNEL_DTCM_SIZE as usize..DTCM.end as usize,
@@ -142,6 +144,10 @@ fn owned(memory: &Memory, owner: u32, page: usize) -> bool {
     })
 }
 
+pub fn alloc_fs(owner: u32) -> Result<usize, Error> {
+    alloc_at(owner, NWA_FS.clone())
+}
+
 pub fn alloc(owner: u32, size: usize, heap: bool) -> Result<usize, Error> {
     // Keeps the external apps' fixed RAM free while there is room elsewhere.
     let external = NWA_RAM.start as usize..NWA_RAM.end as usize;
@@ -201,11 +207,25 @@ fn capacity(size: usize) -> Result<usize, Error> {
 }
 
 fn find(memory: &Memory, capacity: usize, excluded: &Range<usize>) -> Result<usize, Error> {
+    // Keeps the external apps' file system free while there is room elsewhere.
+    find_outside(memory, capacity, &[excluded, &NWA_FS])
+        .or_else(|_| find_outside(memory, capacity, &[excluded]))
+}
+
+fn find_outside(
+    memory: &Memory,
+    capacity: usize,
+    excluded: &[&Range<usize>],
+) -> Result<usize, Error> {
     APP_RAM
         .iter()
         .filter(|region| region.len() >= capacity)
         .flat_map(|region| (region.start..=region.end - capacity).step_by(PAGE_SIZE))
-        .filter(|&address| !(address < excluded.end && excluded.start < address + capacity))
+        .filter(|&address| {
+            excluded
+                .iter()
+                .all(|range| !(address < range.end && range.start < address + capacity))
+        })
         .find(|&address| !overlaps(memory, address..address + capacity))
         .ok_or(Error::ENOMEM)
 }
