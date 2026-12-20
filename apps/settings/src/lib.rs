@@ -70,12 +70,12 @@ const CONTRIBUTORS: &[Contributor] = &[
     Contributor {
         github: "@andr3i1010",
         role: "Dev",
-        avatar: include_bytes!("img/andr3i1010.rgb565"),
+        avatar: include_bytes!("img/andr3i1010.p5"),
     },
     Contributor {
         github: "@InformatiquePro",
         role: "Dev",
-        avatar: include_bytes!("img/ipro.rgb565"),
+        avatar: include_bytes!("img/ipro.p5"),
     },
 ];
 
