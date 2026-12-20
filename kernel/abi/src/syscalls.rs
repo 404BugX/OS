@@ -78,6 +78,11 @@ macro_rules! syscall_definitions {
                 }
                 Ok(crate::external_apps::erase_next())
             }
+            /// A region's largest free run in the high half, its whole length in the low half.
+            0x1F => fn external_app_usage(region: u32) -> u64 {
+                let (free, total) = crate::external_apps::usage(region)?;
+                Ok(u64::from(free) << 32 | u64::from(total))
+            }
             0x13 => fn pid() -> u32 {
                 Ok(owner)
             }
@@ -179,6 +184,12 @@ macro_rules! syscall_definitions {
             /// The `index`th key that starts with `prefix`, in place like `store_get`.
             0x83 => fn store_keys(prefix: &[u8], index: u32) -> &'static [u8] {
                 crate::storage::keys(prefix, index)
+            }
+            /// The bytes the live records (their header, key and value) take in the high half, and
+            /// the room for them in one half of the store in the low half.
+            0x84 => fn store_stats() -> u64 {
+                let (used, capacity) = crate::storage::stats();
+                Ok(u64::from(used) << 32 | u64::from(capacity))
             }
             /// Copies the clipboard's text into `buffer` and returns its whole length, which may
             /// be larger than `buffer`. The clipboard lasts until the calculator restarts.

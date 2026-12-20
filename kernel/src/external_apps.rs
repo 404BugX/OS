@@ -66,6 +66,19 @@ pub fn find(address: u32) -> Option<&'static ExternalAppHeader> {
         .find(|app| app.address() == address)
 }
 
+/// A region's largest free run, and its whole length.
+pub fn usage(region: u32) -> Result<(u32, u32), Error> {
+    let region = regions()
+        .get(region as usize)
+        .cloned()
+        .ok_or(Error::EINVAL)?;
+    let free = gaps(region.clone())
+        .map(|gap| gap.len() as u32)
+        .max()
+        .unwrap_or(0);
+    Ok((free, region.len() as u32))
+}
+
 pub fn space(region: u32) -> Result<u32, Error> {
     let region = regions().get(region as usize).ok_or(Error::EINVAL)?.clone();
     Ok(gaps(region).map(|gap| gap.len() as u32).max().unwrap_or(0))

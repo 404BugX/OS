@@ -7,7 +7,7 @@ use n0120_hardware::keyboard::Key;
 extern crate alloc;
 
 use alloc::format;
-use alloc::string::ToString;
+use alloc::string::{String, ToString};
 use graphite_ui::{Align, Font, Icon, Ui};
 use librecalc_abi::setting;
 
@@ -27,6 +27,7 @@ enum Page {
     Time,
     About,
     Contributors,
+    Storage,
 }
 
 fn get_precision() -> u32 {
@@ -96,9 +97,67 @@ const CONTRIBUTORS: &[Contributor] = &[
 fn depth(page: Page) -> u8 {
     match page {
         Page::Main => 0,
-        Page::Math | Page::Display | Page::System | Page::About => 1,
+        Page::Math | Page::Display | Page::System | Page::About | Page::Storage => 1,
         Page::Precision | Page::Time | Page::Contributors => 2,
     }
+}
+
+fn byte_size(size: u32) -> String {
+    const KIB: u64 = 1024;
+    const MIB: u64 = 1024 * 1024;
+    let size = u64::from(size);
+    if size < KIB {
+        format!("{size} B")
+    } else {
+        let (unit, step) = if size < MIB {
+            ("KiB", KIB)
+        } else {
+            ("MiB", MIB)
+        };
+        let tenths = (size * 10 + step / 2) / step;
+        if tenths % 10 == 0 {
+            format!("{} {unit}", tenths / 10)
+        } else {
+            format!("{}.{} {unit}", tenths / 10, tenths % 10)
+        }
+    }
+}
+
+/// The store's used bytes and the room for them in one of its halves.
+fn store_stats() -> (u32, u32) {
+    let raw = librecalc_abi::store_stats().unwrap_or(0);
+    ((raw >> 32) as u32, raw as u32)
+}
+
+/// Bytes taken in the store by the settings, the built-in apps' data and the external apps' saves
+/// (the header of each record included).
+fn data_usage() -> (u32, u32, u32) {
+    let (mut settings, mut apps, mut external) = (0u32, 0u32, 0u32);
+    let mut index = 0;
+    while let Ok(key) = librecalc_abi::store_keys(b"", index) {
+        index += 1;
+        let Ok(value) = librecalc_abi::store_get(key) else {
+            continue;
+        };
+        let size = (8 + key.len() + value.len()) as u32;
+        if key.starts_with(b"settings/") {
+            settings += size;
+        } else if key.starts_with(b"nwa/") || key.starts_with(b"nwx/") {
+            external += size;
+        } else {
+            apps += size;
+        }
+    }
+    (settings, apps, external)
+}
+
+/// An external flash region's free run and its length.
+fn slot_text(lang: Lang, region: u32) -> String {
+    let raw = librecalc_abi::external_app_usage(region).unwrap_or(0);
+    let (free, total) = ((raw >> 32) as u32, raw as u32);
+    lang.t("settings.storage_free")
+        .replace("{free}", &byte_size(free))
+        .replace("{total}", &byte_size(total))
 }
 
 fn main() -> u32 {
@@ -133,6 +192,7 @@ fn main() -> u32 {
             Page::Time => s.t("settings.set_time"),
             Page::About => s.t("settings.about"),
             Page::Contributors => s.t("settings.contributors"),
+            Page::Storage => s.t("settings.storage"),
         };
         ui.status_bar(title);
 
@@ -176,8 +236,53 @@ fn main() -> u32 {
                         page = Page::About;
                     }
 
+                    let (used, capacity) = store_stats();
+                    if ui
+                        .list_row(
+                            Icon::CircleDashed,
+                            s.t("settings.storage"),
+                            &format!("{} / {}", byte_size(used), byte_size(capacity)),
+                        )
+                        .clicked
+                    {
+                        page = Page::Storage;
+                    }
+
                     if ui.button(s.t("settings.power_off")).clicked {
                         let _ = librecalc_abi::power_off();
+                    }
+                }
+
+                Page::Storage => {
+                    let (used, capacity) = store_stats();
+                    let (settings_bytes, apps_bytes, external_bytes) = data_usage();
+                    let rows = [
+                        (
+                            s.t("settings.storage_internal"),
+                            format!("{} / {}", byte_size(used), byte_size(capacity)),
+                        ),
+                        (s.t("settings.storage_settings"), byte_size(settings_bytes)),
+                        (s.t("settings.storage_apps"), byte_size(apps_bytes)),
+                        (s.t("settings.storage_external"), byte_size(external_bytes)),
+                        (s.t("settings.slot_a"), slot_text(s, 0)),
+                        (s.t("settings.slot_b"), slot_text(s, 1)),
+                    ];
+
+                    for (k, v) in rows {
+                        ui.row()
+                            .focusable()
+                            .background(surface)
+                            .radius(8)
+                            .padding(10, 6)
+                            .align(Align::Center)
+                            .show(|ui| {
+                                ui.text(k).font(Font::BodyStrong).grow(1);
+                                ui.text(&v).font(Font::Body).color(accent);
+                            });
+                    }
+
+                    if ui.button(s.t("settings.back")).clicked {
+                        page = Page::Main;
                     }
                 }
 
