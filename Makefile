@@ -22,7 +22,7 @@ TEST_PACKAGES := librecalc-numeric librecalc-eigenmath librecalc-math librecalc-
 	graphite-ui graphite-plot librecalc-probability librecalc-statistics librecalc-solver
 APPS := home $(filter-out home $(LAST_APPS),$(sort $(notdir $(wildcard apps/*)))) $(LAST_APPS)
 
-.PHONY: all bootloader kernel eadk sdk test clean
+.PHONY: all bootloader kernel eadk sdk test clean release
 
 all: bootloader kernel eadk
 	python3 tools/pack_dfu.py $(BOOTLOADER_BIN) $(TRAMPOLINE_BIN) $(FIRMWARE_BIN) $(BUILD)/librecalc.dfu
@@ -36,6 +36,10 @@ test:
 clean:
 	rm -rf $(BUILD)
 	cargo clean
+
+release:
+	@test -n "$(VERSION)" || { echo "usage: make release VERSION=x.y.z" >&2; exit 1; }
+	tools/release.sh $(VERSION)
 
 bootloader: | $(BUILD)
 	cargo build --release --package librecalc-bootloader
