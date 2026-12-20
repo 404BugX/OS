@@ -10,7 +10,7 @@ pub mod editor;
 pub mod shared;
 mod ui;
 mod widgets;
-pub use ui::{Align, DARK, Response, Theme, Ui, next_keys, run};
+pub use ui::{ACCENTS, Accent, Align, DARK, Response, Theme, Ui, next_keys, run};
 pub use widgets::{Change, Tabs};
 
 include!(concat!(env!("OUT_DIR"), "/assets.rs"));
@@ -337,9 +337,27 @@ pub mod color {
     pub const SKY_500: u16 = rgb(0x0EA5E9);
     pub const SKY_800: u16 = rgb(0x075985);
     pub const BLUE_500: u16 = rgb(0x3B82F6);
-    pub const EMERALD_600: u16 = rgb(0x059669);
+    pub const AMBER_100: u16 = rgb(0xFEF3C7);
+    pub const AMBER_300: u16 = rgb(0xFCD34D);
+    pub const AMBER_400: u16 = rgb(0xFBBF24);
+    pub const AMBER_500: u16 = rgb(0xF59E0B);
     pub const AMBER_600: u16 = rgb(0xD97706);
+    pub const AMBER_800: u16 = rgb(0x92400E);
+    pub const EMERALD_100: u16 = rgb(0xD1FAE5);
+    pub const EMERALD_300: u16 = rgb(0x6EE7B7);
+    pub const EMERALD_400: u16 = rgb(0x34D399);
+    pub const EMERALD_500: u16 = rgb(0x10B981);
+    pub const EMERALD_600: u16 = rgb(0x059669);
+    pub const EMERALD_800: u16 = rgb(0x065F46);
+    pub const VIOLET_100: u16 = rgb(0xEDE9FE);
+    pub const VIOLET_300: u16 = rgb(0xC4B5FD);
+    pub const VIOLET_400: u16 = rgb(0xA78BFA);
     pub const VIOLET_500: u16 = rgb(0x8B5CF6);
+    pub const VIOLET_800: u16 = rgb(0x5B21B6);
+    pub const ROSE_100: u16 = rgb(0xFFE4E6);
+    pub const ROSE_300: u16 = rgb(0xFDA4AF);
+    pub const ROSE_400: u16 = rgb(0xFB7185);
     pub const ROSE_500: u16 = rgb(0xF43F5E);
+    pub const ROSE_800: u16 = rgb(0x9F1239);
     pub const RED_500: u16 = rgb(0xEF4444);
 }
