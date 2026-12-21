@@ -201,6 +201,18 @@ impl Ui {
         })
     }
 
+    /// A list row like `list_row`, with a colour dot instead of an icon.
+    pub fn color_row(&mut self, label: &str, color: u16, value: &str) -> Response {
+        let secondary = self.theme.secondary;
+        self.item(|ui| {
+            ui.column().width(12).height(12).radius(6).background(color);
+            ui.text(label);
+            ui.spacer();
+            ui.text(value).color(secondary);
+            ui.icon(Icon::ChevronRight).size(16).color(secondary);
+        })
+    }
+
     pub fn toggle(&mut self, label: &str, on: bool) -> Change<bool> {
         let Theme { track, accent, .. } = self.theme;
         let response = self.item(|ui| {

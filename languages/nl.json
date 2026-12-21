@@ -340,6 +340,8 @@
     "polar": "Polair",
     "complex_format": "Complexe vorm",
     "light_theme": "Licht thema",
+    "accent": "Accentkleur",
+    "accents": ["Blauw", "Violet", "Groen", "Oranje", "Roze"],
     "brightness": "Helderheid",
     "large": "Groot",
     "small": "Klein",

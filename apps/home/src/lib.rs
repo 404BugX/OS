@@ -128,7 +128,12 @@ enum Glyph {
 }
 
 fn tile(ui: &mut Ui, surface: u16, glyph: Glyph, name: &str) -> Response {
-    let tile = ui.column().focusable().background(surface).radius(14);
+    let tile = ui
+        .column()
+        .focusable()
+        .ring()
+        .background(surface)
+        .radius(14);
     let response = tile.padding(0, 12).gap(8).align(Align::Center).show(|ui| {
         match glyph {
             Glyph::Icon(color, icon) => {

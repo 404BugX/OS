@@ -340,6 +340,8 @@
     "polar": "Polar",
     "complex_format": "Complex format",
     "light_theme": "Light theme",
+    "accent": "Accent color",
+    "accents": ["Blue", "Violet", "Green", "Orange", "Rose"],
     "brightness": "Brightness",
     "large": "Large",
     "small": "Small",

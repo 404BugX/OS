@@ -2,6 +2,8 @@
 //! Settings are store keys holding a little-endian u32: see `setting` and `set_setting`.
 /// 0 = Sombre, 1 = Clair
 pub const THEME: &[u8] = b"settings/theme";
+/// Accent colour: 0 = Bleu, 1 = Violet, 2 = Vert, 3 = Orange, 4 = Rose
+pub const ACCENT: &[u8] = b"settings/accent";
 /// 0 = Radians, 1 = Degrés, 2 = Grad
 pub const ANGLE_UNIT: &[u8] = b"settings/angle_unit";
 /// 0 = Décimal, 1 = Scientifique, 2 = Ingénieur

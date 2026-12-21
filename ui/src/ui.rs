@@ -52,6 +52,66 @@ const LIGHT: Theme = Theme {
     focus_text: SKY_800,
 };
 
+/// The colour shades each accent setting needs: the base accent, the light theme focus and
+/// ring, and the light/dark focus text.
+#[derive(Clone, Copy)]
+pub struct Accent {
+    pub base: u16,
+    pub strong: u16,
+    pub soft: u16,
+    pub pale: u16,
+    pub deep: u16,
+}
+
+/// Accents, in the order of `setting::ACCENT`: Bleu, Violet, Vert, Orange, Rose.
+pub const ACCENTS: [Accent; 5] = [
+    Accent {
+        base: SKY_400,
+        strong: SKY_500,
+        soft: SKY_300,
+        pale: SKY_100,
+        deep: SKY_800,
+    },
+    Accent {
+        base: VIOLET_400,
+        strong: VIOLET_500,
+        soft: VIOLET_300,
+        pale: VIOLET_100,
+        deep: VIOLET_800,
+    },
+    Accent {
+        base: EMERALD_400,
+        strong: EMERALD_500,
+        soft: EMERALD_300,
+        pale: EMERALD_100,
+        deep: EMERALD_800,
+    },
+    Accent {
+        base: AMBER_400,
+        strong: AMBER_500,
+        soft: AMBER_300,
+        pale: AMBER_100,
+        deep: AMBER_800,
+    },
+    Accent {
+        base: ROSE_400,
+        strong: ROSE_500,
+        soft: ROSE_300,
+        pale: ROSE_100,
+        deep: ROSE_800,
+    },
+];
+
+fn with_accent(theme: Theme, light: bool, accent: Accent) -> Theme {
+    Theme {
+        accent: accent.base,
+        focus: if light { accent.strong } else { accent.base },
+        ring: if light { accent.soft } else { accent.base },
+        focus_text: if light { accent.deep } else { accent.pale },
+        ..theme
+    }
+}
+
 const SCREEN: Rect = Rect {
     x: 0,
     y: 0,
@@ -101,6 +161,7 @@ struct Element {
     color: u16,
     focusable: Option<usize>,
     focused: bool,
+    ring: bool,
     /// Where the focus box goes, from the element's top left, when not around all of it.
     highlight: Option<Rect>,
     end: usize,
@@ -122,8 +183,9 @@ pub struct Ui {
     motions: Vec<Motion>,
     motion: usize,
     highlight: Motion,
-    /// The focus box, its radius and clip, and a key that changes when it moves: it slides then.
-    focused: Option<(Rect, u16, Rect, i32)>,
+    /// The focus box, its radius and clip, a key that changes when it moves (it slides then), and
+    /// whether it is only a ring.
+    focused: Option<(Rect, u16, Rect, i32, bool)>,
     clip: Rect,
     now: u64,
     animating: bool,
@@ -216,11 +278,9 @@ pub fn run(mut app: impl FnMut(&mut Ui)) -> u32 {
     };
     let mut previous = Vec::new();
     loop {
-        ui.theme = if librecalc_abi::setting(setting::THEME) == Ok(1) {
-            LIGHT
-        } else {
-            DARK
-        };
+        let light = librecalc_abi::setting(setting::THEME) == Ok(1);
+        let index = librecalc_abi::setting(setting::ACCENT).unwrap_or(0) as usize % ACCENTS.len();
+        ui.theme = with_accent(if light { LIGHT } else { DARK }, light, ACCENTS[index]);
         ui.now = librecalc_abi::uptime().unwrap_or(0);
         // Widgets take the keys they use, so remember whether this frame had any.
         let keys = ui.keys;
@@ -316,8 +376,9 @@ pub fn run(mut app: impl FnMut(&mut Ui)) -> u32 {
             ui.arrange(overlay, rect);
         }
         ui.elements.clear();
-        if let Some((rect, radius, clip, key)) = ui.focused.take() {
+        if let Some((rect, radius, clip, key, only_ring)) = ui.focused.take() {
             let Theme {
+                accent,
                 focus,
                 focus_alpha,
                 ring,
@@ -325,26 +386,44 @@ pub fn run(mut app: impl FnMut(&mut Ui)) -> u32 {
                 ..
             } = ui.theme;
             let rect = ui.highlight.at(key, rect, ui.now, 150, &mut ui.animating);
-            let shape = Shape::Fill {
-                radius,
-                alpha: focus_alpha,
-            };
-            ui.commands.push(Command {
-                rect,
-                clip,
-                color: focus,
-                shape,
-            });
-            let shape = Shape::Outline {
-                radius,
-                alpha: ring_alpha,
-            };
-            ui.commands.push(Command {
-                rect,
-                clip,
-                color: ring,
-                shape,
-            });
+            if only_ring {
+                let inner = Rect {
+                    x: rect.x + 1,
+                    y: rect.y + 1,
+                    width: rect.width - 2,
+                    height: rect.height - 2,
+                };
+                for (rect, radius) in [(rect, radius), (inner, radius.saturating_sub(1))] {
+                    let shape = Shape::Outline { radius, alpha: 255 };
+                    ui.commands.push(Command {
+                        rect,
+                        clip,
+                        color: accent,
+                        shape,
+                    });
+                }
+            } else {
+                let shape = Shape::Fill {
+                    radius,
+                    alpha: focus_alpha,
+                };
+                ui.commands.push(Command {
+                    rect,
+                    clip,
+                    color: focus,
+                    shape,
+                });
+                let shape = Shape::Outline {
+                    radius,
+                    alpha: ring_alpha,
+                };
+                ui.commands.push(Command {
+                    rect,
+                    clip,
+                    color: ring,
+                    shape,
+                });
+            }
         }
 
         let (focus, range) = match (ui.modal.take(), ui.behind) {
@@ -747,6 +826,11 @@ impl Node<'_> {
         self
     }
 
+    pub fn ring(mut self) -> Self {
+        self.element().ring = true;
+        self
+    }
+
     pub fn show(self, content: impl FnOnce(&mut Ui)) -> Response {
         let Node { ui, index } = self;
         let (focused, outer, first) = (ui.elements[index].focused, ui.color, ui.focusables);
@@ -867,6 +951,7 @@ impl Ui {
             color,
             focusable,
             focused,
+            ring,
             highlight,
             ..
         } = self.elements[index];
@@ -893,7 +978,7 @@ impl Ui {
                 ..inside
             };
             let key = (self.focus as i32) << 20 | i32::from(inside.x) << 10 | i32::from(inside.y);
-            self.focused = Some((target, radius, clip, key));
+            self.focused = Some((target, radius, clip, key, ring));
         }
         match *kind {
             Kind::Text(ref text, font) => draw(rect, color, Shape::Text(text.clone(), font)),
