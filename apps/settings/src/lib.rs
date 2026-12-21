@@ -297,6 +297,7 @@ fn main() -> u32 {
                     for (k, v) in rows {
                         ui.row()
                             .focusable()
+                            .height(48)
                             .background(surface)
                             .radius(8)
                             .padding(10, 6)
