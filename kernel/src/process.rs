@@ -94,6 +94,9 @@ unsafe extern "C" {
     static __apps_end: u8;
 }
 
+/// Built-in apps sit on a 32-byte boundary, the Cortex-M7 instruction cache line.
+const APP_ALIGN: u32 = 32;
+
 fn app_flash() -> core::ops::Range<u32> {
     (&raw const __apps_start as u32)..(&raw const __apps_end as u32)
 }
@@ -116,7 +119,7 @@ pub fn app_at(address: u32) -> Option<App> {
 fn native_at(address: u32) -> Option<&'static AppHeader> {
     let region = app_flash();
     let fits = region.contains(&address)
-        && address.is_multiple_of(PAGE_SIZE as u32)
+        && address.is_multiple_of(APP_ALIGN)
         && region.end - address >= core::mem::size_of::<AppHeader>() as u32;
     let app = fits.then(|| unsafe { &*(address as *const AppHeader) })?;
     let valid = app.magic == APP_MAGIC
@@ -140,7 +143,7 @@ pub fn apps(headers: &mut [u32]) -> u32 {
             *header = app.address();
         }
         count += 1;
-        address = (address + app.size).next_multiple_of(PAGE_SIZE as u32);
+        address = (address + app.size).next_multiple_of(APP_ALIGN);
     }
     count as u32
 }

@@ -67,17 +67,17 @@ kernel: | $(BUILD)
 	cargo build --release --package librecalc-kernel
 	$(OBJCOPY) -O binary target/thumbv7em-none-eabihf/release/librecalc-kernel $(KERNEL_BIN)
 	@set -eu; \
-	page_size=4096; \
+	app_align=32; \
 	kernel_size=$$(stat -c %s $(KERNEL_BIN)); \
 	library_start=$$((($(FLASH_START) + kernel_size + 15) & ~15)); \
 	$(LLD) -T tools/library.ld --gc-sections --defsym=__shared_flash=$$library_start \
 		$(addprefix --undefined=,$(SHARED_EXPORTS)) target/thumbv7em-none-eabihf/release/libgraphite_ui_library.a -o $(LIBRARY_ELF); \
 	$(OBJCOPY) -O binary $(LIBRARY_ELF) $(LIBRARY_BIN); \
 	$(OBJCOPY) --only-keep-debug --strip-all $(addprefix --keep-symbol=,$(SHARED_EXPORTS)) $(LIBRARY_ELF) $(LIBRARY_SYMBOLS); \
-	apps_start=$$(((library_start + $$(stat -c %s $(LIBRARY_BIN)) + page_size - 1) & ~(page_size - 1))); \
+	apps_start=$$(((library_start + $$(stat -c %s $(LIBRARY_BIN)) + app_align - 1) & ~(app_align - 1))); \
 	: > $(APPS_BIN); \
 	for app in $(APPS); do \
-		truncate -s %$$page_size $(APPS_BIN); \
+		truncate -s %$$app_align $(APPS_BIN); \
 		address=$$((apps_start + $$(stat -c %s $(APPS_BIN)))); \
 		$(LLD) -T tools/app.ld --gc-sections --just-symbols=$(LIBRARY_SYMBOLS) --defsym=__app_flash=$$address \
 			-u _start -u __app_name -u __app_icon -u __app_flags -u __app_heap \
