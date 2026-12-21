@@ -371,7 +371,10 @@ mod tests {
         ));
         assert!(close(derivative(&mut |x| x * x * x, 2.0), 12.0));
         let pi = core::f64::consts::PI;
-        assert!(close(integral(&mut |x: f64| x.sin().abs(), 0.0, 4.0 * pi), 8.0));
+        assert!(close(
+            integral(&mut |x: f64| x.sin().abs(), 0.0, 4.0 * pi),
+            8.0
+        ));
         let mut sin2 = |x: f64| x.sin() * x.sin();
         assert!(close(integral(&mut sin2, 0.0, 100.0 * pi), 50.0 * pi));
         let mut evaluations = 0;

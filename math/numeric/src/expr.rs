@@ -168,46 +168,61 @@ impl Expr {
     }
 
     pub fn eval_with(&self, variables: &[f64], call: &mut dyn FnMut(usize, &[f64]) -> f64) -> f64 {
-        let mut stack = [0.0f64; STACK];
-        let mut top = 0;
-        for op in &self.ops {
-            match *op {
-                Op::Num(value) => {
-                    stack[top] = value;
-                    top += 1;
-                }
-                Op::Var(slot) => {
-                    stack[top] = variables
-                        .get(usize::from(slot))
-                        .copied()
-                        .unwrap_or(f64::NAN);
-                    top += 1;
-                }
-                Op::Neg => stack[top - 1] = -stack[top - 1],
-                Op::Fact => stack[top - 1] = factorial(stack[top - 1]),
-                Op::F1(func) => stack[top - 1] = self.apply1(func, stack[top - 1]),
-                Op::Add | Op::Sub | Op::Mul | Op::Div | Op::Pow | Op::F2(_) => {
-                    top -= 1;
-                    let (a, b) = (stack[top - 1], stack[top]);
-                    stack[top - 1] = match *op {
-                        Op::Add => a + b,
-                        Op::Sub => a - b,
-                        Op::Mul => a * b,
-                        Op::Div => a / b,
-                        Op::Pow => power(a, b),
-                        Op::F2(func) => apply2(func, a, b),
-                        _ => unreachable!(),
-                    };
-                }
-                Op::Call(index, count) => {
-                    let count = usize::from(count);
-                    top -= count;
-                    stack[top] = call(usize::from(index), &stack[top..top + count]);
-                    top += 1;
+        #[cfg(all(target_os = "none", not(feature = "shared-library")))]
+        {
+            unsafe extern "Rust" {
+                #[link_name = "librecalc_expr_eval"]
+                fn shared(
+                    expr: &Expr,
+                    variables: &[f64],
+                    call: &mut dyn FnMut(usize, &[f64]) -> f64,
+                ) -> f64;
+            }
+            return unsafe { shared(self, variables, call) };
+        }
+        #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
+        {
+            let mut stack = [0.0f64; STACK];
+            let mut top = 0;
+            for op in &self.ops {
+                match *op {
+                    Op::Num(value) => {
+                        stack[top] = value;
+                        top += 1;
+                    }
+                    Op::Var(slot) => {
+                        stack[top] = variables
+                            .get(usize::from(slot))
+                            .copied()
+                            .unwrap_or(f64::NAN);
+                        top += 1;
+                    }
+                    Op::Neg => stack[top - 1] = -stack[top - 1],
+                    Op::Fact => stack[top - 1] = factorial(stack[top - 1]),
+                    Op::F1(func) => stack[top - 1] = self.apply1(func, stack[top - 1]),
+                    Op::Add | Op::Sub | Op::Mul | Op::Div | Op::Pow | Op::F2(_) => {
+                        top -= 1;
+                        let (a, b) = (stack[top - 1], stack[top]);
+                        stack[top - 1] = match *op {
+                            Op::Add => a + b,
+                            Op::Sub => a - b,
+                            Op::Mul => a * b,
+                            Op::Div => a / b,
+                            Op::Pow => power(a, b),
+                            Op::F2(func) => apply2(func, a, b),
+                            _ => unreachable!(),
+                        };
+                    }
+                    Op::Call(index, count) => {
+                        let count = usize::from(count);
+                        top -= count;
+                        stack[top] = call(usize::from(index), &stack[top..top + count]);
+                        top += 1;
+                    }
                 }
             }
+            if top == 1 { stack[0] } else { f64::NAN }
         }
-        if top == 1 { stack[0] } else { f64::NAN }
     }
 
     pub fn uses_variable(&self, slot: usize) -> bool {
@@ -348,40 +363,51 @@ pub fn value_of(text: &str) -> Option<f64> {
 /// Parses `text`. Multiplication may be implicit (`2x`, `3(x+1)`, `xsin(x)`, `2π`); `-x^2` is
 /// `-(x^2)`; `^` groups from the right; `E` after a number is its exponent (`3E-2`).
 pub fn parse(text: &str, names: &Names, angle: Angle) -> Result<Expr, Error> {
-    let chars: Vec<char> = text.chars().filter(|c| !c.is_whitespace()).collect();
-    if chars.is_empty() {
-        return Err(Error::Empty);
+    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
+    {
+        unsafe extern "Rust" {
+            #[link_name = "librecalc_expr_parse"]
+            fn shared(text: &str, names: &Names, angle: Angle) -> Result<Expr, Error>;
+        }
+        return unsafe { shared(text, names, angle) };
     }
-    let mut parser = Parser {
-        chars,
-        at: 0,
-        names,
-        ops: Vec::new(),
-        depth: 0,
-    };
-    parser.sum()?;
-    if parser.at != parser.chars.len() {
-        return Err(Error::Syntax);
-    }
-    // The stack never holds more than the depth this simulation reaches.
-    let mut depth = 0usize;
-    let mut deepest = 0;
-    for op in &parser.ops {
-        depth = match op {
-            Op::Num(_) | Op::Var(_) => depth + 1,
-            Op::Neg | Op::Fact | Op::F1(_) => depth,
-            Op::Call(_, count) => depth + 1 - usize::from(*count),
-            _ => depth - 1,
+    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
+    {
+        let chars: Vec<char> = text.chars().filter(|c| !c.is_whitespace()).collect();
+        if chars.is_empty() {
+            return Err(Error::Empty);
+        }
+        let mut parser = Parser {
+            chars,
+            at: 0,
+            names,
+            ops: Vec::new(),
+            depth: 0,
         };
-        deepest = deepest.max(depth);
+        parser.sum()?;
+        if parser.at != parser.chars.len() {
+            return Err(Error::Syntax);
+        }
+        // The stack never holds more than the depth this simulation reaches.
+        let mut depth = 0usize;
+        let mut deepest = 0;
+        for op in &parser.ops {
+            depth = match op {
+                Op::Num(_) | Op::Var(_) => depth + 1,
+                Op::Neg | Op::Fact | Op::F1(_) => depth,
+                Op::Call(_, count) => depth + 1 - usize::from(*count),
+                _ => depth - 1,
+            };
+            deepest = deepest.max(depth);
+        }
+        if deepest > STACK {
+            return Err(Error::TooComplex);
+        }
+        Ok(Expr {
+            ops: parser.ops,
+            radians: angle.radians(),
+        })
     }
-    if deepest > STACK {
-        return Err(Error::TooComplex);
-    }
-    Ok(Expr {
-        ops: parser.ops,
-        radians: angle.radians(),
-    })
 }
 
 struct Parser<'a> {
@@ -756,5 +782,24 @@ mod tests {
         assert_eq!(value_of("3/4"), Some(0.75));
         assert_eq!(value_of("2√9"), Some(6.0));
         assert_eq!(value_of("x"), None);
+    }
+}
+
+#[cfg(all(target_os = "none", feature = "shared-library"))]
+mod exports {
+    use super::{Angle, Error, Expr, Names};
+
+    #[unsafe(export_name = "librecalc_expr_parse")]
+    pub extern "Rust" fn parse(text: &str, names: &Names, angle: Angle) -> Result<Expr, Error> {
+        super::parse(text, names, angle)
+    }
+
+    #[unsafe(export_name = "librecalc_expr_eval")]
+    pub extern "Rust" fn eval(
+        expr: &Expr,
+        variables: &[f64],
+        call: &mut dyn FnMut(usize, &[f64]) -> f64,
+    ) -> f64 {
+        expr.eval_with(variables, call)
     }
 }
