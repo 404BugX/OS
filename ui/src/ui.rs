@@ -395,6 +395,10 @@ pub fn run(mut app: impl FnMut(&mut Ui)) -> u32 {
             Some(from) => {
                 slide(&ui.commands, from);
                 ui.held = librecalc_abi::wait_event(ui.held, 0).unwrap_or(ui.held);
+                if ui.held & (0b1111 | 1 << Key::Backspace as u8) != 0 {
+                    // A key still down from the old screen is not a new press: give it a fresh repeat delay.
+                    ui.repeat = (librecalc_abi::uptime().unwrap_or(0) + 400_000, 0);
+                }
             }
             None => {
                 if core::mem::take(&mut ui.stale) {
