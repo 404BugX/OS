@@ -13,6 +13,8 @@
     "no_apps": "No apps installed",
     "install_title": "Install {app} ({size})?",
     "slot_a": "Slot A: {free} free",
+    "move_left": "Move left",
+    "move_right": "Move right",
     "hide_app": "Hide app",
     "hidden_apps": "Hidden apps",
     "hidden_apps_title": "Hidden apps",

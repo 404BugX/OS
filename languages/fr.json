@@ -13,6 +13,8 @@
     "no_apps": "Aucune app installée",
     "install_title": "Installer {app} ({size}) ?",
     "slot_a": "Slot A : {free} libres",
+    "move_left": "Déplacer à gauche",
+    "move_right": "Déplacer à droite",
     "hide_app": "Cacher l'appli",
     "hidden_apps": "Applis cachées",
     "hidden_apps_title": "Applis cachées",

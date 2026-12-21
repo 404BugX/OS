@@ -12,9 +12,9 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 use graphite_ui::{Align, Font, Icon, Response, Ui, color::*};
-use n0120_hardware::keyboard::Key;
 use install::{APP_HEADER, Channel, Request};
 use librecalc_abi::{AppHeader, ExternalAppHeader};
+use n0120_hardware::keyboard::Key;
 
 librecalc_abi::app!(
     "apps.home",
@@ -26,21 +26,29 @@ const LOW_BATTERY: u32 = 10;
 const EXTERNAL_APP_COLOR: u16 = 0x632C;
 const BLOCK: u32 = 64 * 1024;
 const HIDDEN: &[u8] = b"home/hidden";
+const ORDER: &[u8] = b"home/order";
 
 /// The apps hidden from the grid, by name (the name key for built-in apps, their own name for
 /// external ones), one a line in the store.
-fn load_hidden() -> Vec<String> {
-    let mut hidden = Vec::new();
-    if let Ok(value) = librecalc_abi::store_get(HIDDEN) {
-        if let Ok(names) = core::str::from_utf8(value) {
-            for name in names.split('\n') {
+fn load(key: &[u8]) -> Vec<String> {
+    let mut names = Vec::new();
+    if let Ok(value) = librecalc_abi::store_get(key) {
+        if let Ok(value) = core::str::from_utf8(value) {
+            for name in value.split('\n') {
                 if !name.is_empty() {
-                    hidden.push(String::from(name));
+                    names.push(String::from(name));
                 }
             }
         }
     }
-    hidden
+    names
+}
+
+fn rank(order: &[String], name: &str) -> usize {
+    order
+        .iter()
+        .position(|saved| saved == name)
+        .unwrap_or(usize::MAX)
 }
 
 #[inline(never)]
@@ -48,19 +56,19 @@ fn is_hidden(hidden: &[String], name: &str) -> bool {
     hidden.iter().any(|hidden_name| hidden_name == name)
 }
 
-fn save_hidden(hidden: &[String]) {
-    if hidden.is_empty() {
-        let _ = librecalc_abi::store_del(HIDDEN);
+fn save(key: &[u8], names: &[String]) {
+    if names.is_empty() {
+        let _ = librecalc_abi::store_del(key);
         return;
     }
-    let mut names = String::new();
-    for (index, name) in hidden.iter().enumerate() {
+    let mut value = String::new();
+    for (index, name) in names.iter().enumerate() {
         if index > 0 {
-            names.push('\n');
+            value.push('\n');
         }
-        names.push_str(name);
+        value.push_str(name);
     }
-    let _ = librecalc_abi::store_set(HIDDEN, names.as_bytes());
+    let _ = librecalc_abi::store_set(key, value.as_bytes());
 }
 
 /// The Toolbox menu: on an app (`Tile`), or the list of hidden apps (`Hidden`).
@@ -69,7 +77,6 @@ enum Menu {
     Tile(&'static str),
     Hidden,
 }
-
 
 enum HiddenAction {
     Stay,
@@ -104,25 +111,20 @@ fn hidden_panel(ui: &mut Ui, lang: Lang, hidden: &[String], armed: bool) -> Hidd
                 .show(|ui| {
                     for (index, app) in hidden.iter().enumerate() {
                         ui.row().background(track).radius(10).show(|ui| {
-                            let open = ui
-                                .row()
-                                .focusable()
-                                .radius(10)
-                                .grow(1)
-                                .padding(10, 8)
-                                .show(|ui| {
-                                    ui.text(lang.t(app)).font(Font::Body);
-                                });
-                            let show = ui
-                                .row()
-                                .focusable()
-                                .radius(10)
-                                .padding(10, 8)
-                                .show(|ui| {
-                                    ui.text(lang.t("home.show_app"))
-                                        .font(Font::BodyStrong)
-                                        .color(accent);
-                                });
+                            let open =
+                                ui.row()
+                                    .focusable()
+                                    .radius(10)
+                                    .grow(1)
+                                    .padding(10, 8)
+                                    .show(|ui| {
+                                        ui.text(lang.t(app)).font(Font::Body);
+                                    });
+                            let show = ui.row().focusable().radius(10).padding(10, 8).show(|ui| {
+                                ui.text(lang.t("home.show_app"))
+                                    .font(Font::BodyStrong)
+                                    .color(accent);
+                            });
                             if armed && open.clicked {
                                 opened = Some(index);
                             } else if armed && show.clicked {
@@ -156,7 +158,8 @@ fn main() -> u32 {
     let mut channel = Channel::default();
     let mut prompt = Prompt::None;
     let mut icons = icon::Icons::new();
-    let mut hidden = load_hidden();
+    let mut hidden = load(HIDDEN);
+    let mut order = load(ORDER);
     let mut menu = Menu::None;
     let mut menu_fresh = false;
 
@@ -205,45 +208,52 @@ fn main() -> u32 {
         show_prompt(ui, lang, &mut channel, &mut prompt, &mut external);
         let surface = ui.theme.surface;
         let mut menu_tile = None;
+        let mut shown: Vec<&'static str> = Vec::new();
         ui.status_bar("LibreCalc");
         ui.column().scroll().grow(1).padding(10, 4).show(|ui| {
             if apps.is_empty() && external.is_empty() {
                 ui.text(lang.t("home.no_apps"));
             }
             ui.grid(3).gap(8).show(|ui| {
+                let mut tiles: Vec<(&'static str, u32, Glyph)> = Vec::new();
                 for app in &apps {
-                    if is_hidden(&hidden, app.name()) {
-                        continue;
-                    }
                     let icon = app.icon();
                     let (color, icon) =
                         ((icon >> 16) as u16, Icon::ALL.get(icon as usize & 0xFFFF));
                     let icon = *icon.unwrap_or(&Icon::CircleDashed);
-                    let response =
-                        tile(ui, surface, Glyph::Icon(color, icon), lang.t(app.name()));
-                    if response.clicked {
-                        let _ = ui.launch(app.address());
-                    } else if response.focused && ui.take(Key::Toolbox) {
-                        menu_tile = Some(app.name());
-                    }
+                    tiles.push((app.name(), app.address(), Glyph::Icon(color, icon)));
                 }
                 for &app in &external {
-                    if is_hidden(&hidden, app.name()) {
-                        continue;
-                    }
                     let glyph = match icons.get(app.icon()) {
                         Some(image) => Glyph::Image(image),
                         None => Glyph::Icon(EXTERNAL_APP_COLOR, Icon::CircleDashed),
                     };
-                    let response = tile(ui, surface, glyph, app.name());
+                    tiles.push((app.name(), app.address(), glyph));
+                }
+                for i in 1..tiles.len() {
+                    let mut j = i;
+                    while j > 0 && rank(&order, tiles[j - 1].0) > rank(&order, tiles[j].0) {
+                        tiles.swap(j - 1, j);
+                        j -= 1;
+                    }
+                }
+                for (name, address, glyph) in tiles {
+                    if is_hidden(&hidden, name) {
+                        continue;
+                    }
+                    shown.push(name);
+                    let response = tile(ui, surface, glyph, lang.t(name));
                     if response.clicked {
-                        let _ = ui.launch(app.address());
+                        let _ = ui.launch(address);
                     } else if response.focused && ui.take(Key::Toolbox) {
-                        menu_tile = Some(app.name());
-                    } else if response.focused && ui.take(Key::Backspace) {
+                        menu_tile = Some(name);
+                    } else if response.focused
+                        && ui.take(Key::Backspace)
+                        && external.iter().any(|app| app.address() == address)
+                    {
                         prompt = Prompt::Delete {
-                            address: app.address(),
-                            name: app.name().into(),
+                            address,
+                            name: name.into(),
                             usb: false,
                         };
                     }
@@ -268,31 +278,56 @@ fn main() -> u32 {
                     lang.t(identity)
                 };
                 // Settings can't be hidden: they are where you turn things back on.
-                let can_hide = !identity.is_empty() && identity != "apps.settings";
-                let mut items = ["", "", ""];
+                let movable = !identity.is_empty();
+                let can_hide = movable && identity != "apps.settings";
+                let mut items = ["", "", "", "", ""];
                 let mut n = 0;
+                if movable {
+                    items[0] = lang.t("home.move_left");
+                    items[1] = lang.t("home.move_right");
+                    n = 2;
+                }
+                let mut hide_at = usize::MAX;
                 if can_hide {
                     items[n] = lang.t("home.hide_app");
+                    hide_at = n;
                     n += 1;
                 }
-                let hidden_at = n;
+                let mut hidden_at = usize::MAX;
                 if !hidden.is_empty() {
                     items[n] = lang.t("home.hidden_apps");
+                    hidden_at = n;
                     n += 1;
                 }
                 items[n] = lang.t("settings.power_off");
+                let off_at = n;
                 n += 1;
                 match ui.menu(title, &items[..n]).0 {
-                    Some(Some(index)) if can_hide && index == 0 => {
-                        hidden.push(String::from(identity));
-                        save_hidden(&hidden);
+                    Some(Some(index)) if movable && index < 2 => {
+                        if let Some(at) = shown.iter().position(|name| *name == identity) {
+                            let target = if index == 0 {
+                                at.wrapping_sub(1)
+                            } else {
+                                at + 1
+                            };
+                            if target < shown.len() {
+                                shown.swap(at, target);
+                                order = shown.iter().map(|&name| String::from(name)).collect();
+                                save(ORDER, &order);
+                            }
+                        }
+                        menu = Menu::Tile(identity);
                     }
-                    Some(Some(index)) if index == hidden_at && index + 1 < n => {
+                    Some(Some(index)) if index == hide_at => {
+                        hidden.push(String::from(identity));
+                        save(HIDDEN, &hidden);
+                    }
+                    Some(Some(index)) if index == hidden_at => {
                         menu = Menu::Hidden;
                         menu_fresh = true;
                         ui.set_focus(0);
                     }
-                    Some(Some(index)) if index + 1 == n => {
+                    Some(Some(index)) if index == off_at => {
                         let _ = librecalc_abi::power_off();
                     }
                     Some(None) => {}
@@ -307,7 +342,7 @@ fn main() -> u32 {
             }) {
                 HiddenAction::Restore(index) => {
                     hidden.remove(index);
-                    save_hidden(&hidden);
+                    save(HIDDEN, &hidden);
                     if !hidden.is_empty() {
                         menu = Menu::Hidden;
                     }
