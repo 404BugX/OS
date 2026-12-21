@@ -293,9 +293,6 @@ library! {
                 }
                 Shape::Image(data, radius) => {
                     let w = usize::from(rect.width.max(0) as u16);
-                    // A picture whose data starts with `LC5\0` is indexed: a palette of up to 32
-                    // RGB565 colours, then 5 bits of palette index a pixel, packed from the low bits
-                    // of the bytes (8 pixels in 5 bytes).
                     let palette = data.starts_with(b"LC5\0").then(|| &data[4..68]);
                     let pixels = &data[if palette.is_some() { 68 } else { 0 }..];
                     for y in rect.y.max(top)..(rect.y + rect.height).min(bottom) {
