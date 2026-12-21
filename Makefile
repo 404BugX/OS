@@ -18,7 +18,8 @@ FLASH_START := 0x90000000
 SHARED_EXPORTS := librecalc_ui_draw librecalc_ui_text_size librecalc_ui_key_text librecalc_i18n_lookup librecalc_float_parse librecalc_float_fmt \
 	librecalc_ui_children librecalc_ui_measure librecalc_ui_arrange \
 	librecalc_cas_set_angle_mode librecalc_cas_eval librecalc_cas_assign librecalc_cas_from_eigenmath librecalc_cas_has_variables \
-	librecalc_expr_parse librecalc_expr_eval
+	librecalc_expr_parse librecalc_expr_eval \
+	librecalc_editor_parse librecalc_editor_draw librecalc_editor_wrap librecalc_editor_keys librecalc_editor_text librecalc_editor_before librecalc_editor_node librecalc_editor_type_str librecalc_editor_paste librecalc_editor_horizontal librecalc_editor_home librecalc_editor_vertical librecalc_editor_backspace
 LAST_APPS := units settings
 TEST_PACKAGES := librecalc-numeric librecalc-eigenmath librecalc-math librecalc-i18n librecalc-abi \
 	graphite-ui graphite-plot librecalc-probability librecalc-statistics librecalc-solver

@@ -66,36 +66,48 @@ fn operand_start(row: &[Item], pos: usize) -> usize {
 impl Editor {
     /// Leaves vertical keys to the surrounding UI when the expression has no destination.
     pub fn keys(&mut self, ui: &mut Ui) -> bool {
-        if ui.take_copy() {
-            crate::shared::copy(&self.text());
-        } else if let Some(text) = ui.take_paste() {
-            self.paste(&text);
-        } else if ui.take(Key::Left) {
-            if ui.held(Key::ShiftOn) {
-                self.home(false);
-            } else {
-                self.horizontal(false);
+        #[cfg(all(target_os = "none", not(feature = "shared-library")))]
+        {
+            unsafe extern "Rust" {
+                #[link_name = "librecalc_editor_keys"]
+                fn shared(editor: &mut Editor, ui: &mut Ui) -> bool;
             }
-        } else if ui.take(Key::Right) {
-            if ui.held(Key::ShiftOn) {
-                self.home(true);
-            } else {
-                self.horizontal(true);
-            }
-        } else if ui.pressed(Key::Up) && self.vertical(true) {
-            ui.take(Key::Up);
-        } else if ui.pressed(Key::Down) && self.vertical(false) {
-            ui.take(Key::Down);
-        } else if !ui.held(Key::AlphaOn) && !ui.held(Key::AlphaLock) && ui.take(Key::Backspace) {
-            if ui.held(Key::ShiftOn) {
-                *self = Self::default();
-            } else {
-                self.backspace();
-            }
-        } else {
-            return false;
+            return unsafe { shared(self, ui) };
         }
-        true
+        #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
+        {
+            if ui.take_copy() {
+                crate::shared::copy(&self.text());
+            } else if let Some(text) = ui.take_paste() {
+                self.paste(&text);
+            } else if ui.take(Key::Left) {
+                if ui.held(Key::ShiftOn) {
+                    self.home(false);
+                } else {
+                    self.horizontal(false);
+                }
+            } else if ui.take(Key::Right) {
+                if ui.held(Key::ShiftOn) {
+                    self.home(true);
+                } else {
+                    self.horizontal(true);
+                }
+            } else if ui.pressed(Key::Up) && self.vertical(true) {
+                ui.take(Key::Up);
+            } else if ui.pressed(Key::Down) && self.vertical(false) {
+                ui.take(Key::Down);
+            } else if !ui.held(Key::AlphaOn) && !ui.held(Key::AlphaLock) && ui.take(Key::Backspace)
+            {
+                if ui.held(Key::ShiftOn) {
+                    *self = Self::default();
+                } else {
+                    self.backspace();
+                }
+            } else {
+                return false;
+            }
+            true
+        }
     }
 
     pub fn from(text: &str) -> Self {
@@ -108,16 +120,38 @@ impl Editor {
     }
 
     pub fn text(&self) -> String {
-        let mut out = String::new();
-        write(&self.root, &mut out);
-        out
+        #[cfg(all(target_os = "none", not(feature = "shared-library")))]
+        {
+            unsafe extern "Rust" {
+                #[link_name = "librecalc_editor_text"]
+                fn shared(editor: &Editor) -> String;
+            }
+            return unsafe { shared(self) };
+        }
+        #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
+        {
+            let mut out = String::new();
+            write(&self.root, &mut out);
+            out
+        }
     }
 
     pub fn before(&mut self) -> Option<char> {
-        let pos = self.pos.checked_sub(1)?;
-        match at(&mut self.root, &self.path)[pos] {
-            Item::Char(c) => Some(c),
-            Item::Node(..) => None,
+        #[cfg(all(target_os = "none", not(feature = "shared-library")))]
+        {
+            unsafe extern "Rust" {
+                #[link_name = "librecalc_editor_before"]
+                fn shared(editor: &mut Editor) -> Option<char>;
+            }
+            return unsafe { shared(self) };
+        }
+        #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
+        {
+            let pos = self.pos.checked_sub(1)?;
+            match at(&mut self.root, &self.path)[pos] {
+                Item::Char(c) => Some(c),
+                Item::Node(..) => None,
+            }
         }
     }
 
@@ -140,189 +174,266 @@ impl Editor {
 
     /// Inserts an empty `kind` and puts the cursor in its box `slot`.
     pub fn node(&mut self, kind: Kind, slot: usize) {
-        if self.path.len() >= MAX_DEPTH {
-            return;
+        #[cfg(all(target_os = "none", not(feature = "shared-library")))]
+        {
+            unsafe extern "Rust" {
+                #[link_name = "librecalc_editor_node"]
+                fn shared(editor: &mut Editor, kind: Kind, slot: usize);
+            }
+            return unsafe { shared(self, kind, slot) };
         }
-        let boxes = if matches!(kind, Kind::Fraction | Kind::Root) {
-            2
-        } else {
-            1
-        };
-        let pos = self.pos;
-        at(&mut self.root, &self.path).insert(pos, Item::Node(kind, vec![Row::new(); boxes]));
-        self.enter(pos, slot, false);
+        #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
+        {
+            if self.path.len() >= MAX_DEPTH {
+                return;
+            }
+            let boxes = if matches!(kind, Kind::Fraction | Kind::Root) {
+                2
+            } else {
+                1
+            };
+            let pos = self.pos;
+            at(&mut self.root, &self.path).insert(pos, Item::Node(kind, vec![Row::new(); boxes]));
+            self.enter(pos, slot, false);
+        }
     }
 
     /// Types `text` at the cursor, unless the expression would get longer than 160 characters.
     pub fn type_str(&mut self, text: &str) {
-        if self.text().len() + text.len() > 160 {
-            return;
+        #[cfg(all(target_os = "none", not(feature = "shared-library")))]
+        {
+            unsafe extern "Rust" {
+                #[link_name = "librecalc_editor_type_str"]
+                fn shared(editor: &mut Editor, text: &str);
+            }
+            return unsafe { shared(self, text) };
         }
-        if text == "root(" {
-            self.node(Kind::Root, 0);
-            return;
-        }
-        for c in text.chars() {
-            let pos = self.pos;
-            let row = at(&mut self.root, &self.path);
-            match c {
-                '/' if self.path.len() >= MAX_DEPTH => {}
-                '/' => {
-                    // The operand before the cursor becomes the numerator.
-                    let start = operand_start(row, pos);
-                    let numerator: Row = row.drain(start..pos).collect();
-                    let slot = usize::from(!numerator.is_empty());
-                    row.insert(
-                        start,
-                        Item::Node(Kind::Fraction, vec![numerator, Row::new()]),
-                    );
-                    self.enter(start, slot, false);
-                }
-                '^' => self.node(Kind::Power, 0),
-                '√' => self.node(Kind::Sqrt, 0),
-                '|' => self.node(Kind::Abs, 0),
-                '(' => self.node(Kind::Paren(false), 0),
-                ')' => {
-                    let Some(depth) = (0..self.path.len())
-                        .rev()
-                        .find(|&depth| matches!(self.kind(depth), Kind::Paren(_)))
-                    else {
-                        continue;
-                    };
-                    let (item, _) = self.path[depth];
-                    self.path.truncate(depth);
-                    if let Item::Node(kind, _) = &mut at(&mut self.root, &self.path)[item] {
-                        *kind = Kind::Paren(true);
+        #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
+        {
+            if self.text().len() + text.len() > 160 {
+                return;
+            }
+            if text == "root(" {
+                self.node(Kind::Root, 0);
+                return;
+            }
+            for c in text.chars() {
+                let pos = self.pos;
+                let row = at(&mut self.root, &self.path);
+                match c {
+                    '/' if self.path.len() >= MAX_DEPTH => {}
+                    '/' => {
+                        // The operand before the cursor becomes the numerator.
+                        let start = operand_start(row, pos);
+                        let numerator: Row = row.drain(start..pos).collect();
+                        let slot = usize::from(!numerator.is_empty());
+                        row.insert(
+                            start,
+                            Item::Node(Kind::Fraction, vec![numerator, Row::new()]),
+                        );
+                        self.enter(start, slot, false);
                     }
-                    self.pos = item + 1;
-                }
-                c => {
-                    row.insert(pos, Item::Char(c));
-                    self.pos += 1;
+                    '^' => self.node(Kind::Power, 0),
+                    '√' => self.node(Kind::Sqrt, 0),
+                    '|' => self.node(Kind::Abs, 0),
+                    '(' => self.node(Kind::Paren(false), 0),
+                    ')' => {
+                        let Some(depth) = (0..self.path.len())
+                            .rev()
+                            .find(|&depth| matches!(self.kind(depth), Kind::Paren(_)))
+                        else {
+                            continue;
+                        };
+                        let (item, _) = self.path[depth];
+                        self.path.truncate(depth);
+                        if let Item::Node(kind, _) = &mut at(&mut self.root, &self.path)[item] {
+                            *kind = Kind::Paren(true);
+                        }
+                        self.pos = item + 1;
+                    }
+                    c => {
+                        row.insert(pos, Item::Char(c));
+                        self.pos += 1;
+                    }
                 }
             }
-        }
-        if text == "^2" {
-            self.horizontal(true);
+            if text == "^2" {
+                self.horizontal(true);
+            }
         }
     }
 
     pub fn paste(&mut self, text: &str) {
-        if self.text().len() + text.len() > 160 {
-            return;
-        }
-        let parens = text.chars().scan(0usize, |open, c| {
-            match c {
-                '(' => *open += 1,
-                ')' => *open = open.saturating_sub(1),
-                _ => {}
+        #[cfg(all(target_os = "none", not(feature = "shared-library")))]
+        {
+            unsafe extern "Rust" {
+                #[link_name = "librecalc_editor_paste"]
+                fn shared(editor: &mut Editor, text: &str);
             }
-            Some(*open)
-        });
-        if parens.max().unwrap_or(0) > MAX_DEPTH {
-            return;
+            return unsafe { shared(self, text) };
         }
-        let items = parse(text);
-        if self.path.len() + depth(&items) > MAX_DEPTH {
-            return;
+        #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
+        {
+            if self.text().len() + text.len() > 160 {
+                return;
+            }
+            let parens = text.chars().scan(0usize, |open, c| {
+                match c {
+                    '(' => *open += 1,
+                    ')' => *open = open.saturating_sub(1),
+                    _ => {}
+                }
+                Some(*open)
+            });
+            if parens.max().unwrap_or(0) > MAX_DEPTH {
+                return;
+            }
+            let items = parse(text);
+            if self.path.len() + depth(&items) > MAX_DEPTH {
+                return;
+            }
+            let (pos, count) = (self.pos, items.len());
+            at(&mut self.root, &self.path).splice(pos..pos, items);
+            self.pos += count;
         }
-        let (pos, count) = (self.pos, items.len());
-        at(&mut self.root, &self.path).splice(pos..pos, items);
-        self.pos += count;
     }
 
     pub fn horizontal(&mut self, right: bool) {
-        let pos = if right {
-            self.pos
-        } else {
-            self.pos.wrapping_sub(1)
-        };
-        match at(&mut self.root, &self.path).get(pos) {
-            Some(Item::Node(_, boxes)) => {
-                let slot = if right { 0 } else { boxes.len() - 1 };
-                self.enter(pos, slot, !right);
+        #[cfg(all(target_os = "none", not(feature = "shared-library")))]
+        {
+            unsafe extern "Rust" {
+                #[link_name = "librecalc_editor_horizontal"]
+                fn shared(editor: &mut Editor, right: bool);
             }
-            Some(Item::Char(_)) => self.pos = pos + usize::from(right),
-            None => {
-                let Some((item, slot)) = self.path.pop() else {
-                    return;
-                };
-                let Item::Node(_, boxes) = &at(&mut self.root, &self.path)[item] else {
-                    unreachable!()
-                };
-                let next = slot.wrapping_add_signed(if right { 1 } else { -1 });
-                if next < boxes.len() {
-                    self.enter(item, next, !right);
-                } else {
-                    self.pos = item + usize::from(right);
+            return unsafe { shared(self, right) };
+        }
+        #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
+        {
+            let pos = if right {
+                self.pos
+            } else {
+                self.pos.wrapping_sub(1)
+            };
+            match at(&mut self.root, &self.path).get(pos) {
+                Some(Item::Node(_, boxes)) => {
+                    let slot = if right { 0 } else { boxes.len() - 1 };
+                    self.enter(pos, slot, !right);
+                }
+                Some(Item::Char(_)) => self.pos = pos + usize::from(right),
+                None => {
+                    let Some((item, slot)) = self.path.pop() else {
+                        return;
+                    };
+                    let Item::Node(_, boxes) = &at(&mut self.root, &self.path)[item] else {
+                        unreachable!()
+                    };
+                    let next = slot.wrapping_add_signed(if right { 1 } else { -1 });
+                    if next < boxes.len() {
+                        self.enter(item, next, !right);
+                    } else {
+                        self.pos = item + usize::from(right);
+                    }
                 }
             }
         }
     }
 
     pub fn home(&mut self, end: bool) {
-        self.path.clear();
-        self.pos = if end { self.root.len() } else { 0 };
+        #[cfg(all(target_os = "none", not(feature = "shared-library")))]
+        {
+            unsafe extern "Rust" {
+                #[link_name = "librecalc_editor_home"]
+                fn shared(editor: &mut Editor, end: bool);
+            }
+            return unsafe { shared(self, end) };
+        }
+        #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
+        {
+            self.path.clear();
+            self.pos = if end { self.root.len() } else { 0 };
+        }
     }
 
     /// Up or down inside the expression; false when there is nowhere to go.
     pub fn vertical(&mut self, up: bool) -> bool {
-        for depth in (0..self.path.len()).rev() {
-            let (item, slot) = self.path[depth];
-            let to = match (self.kind(depth), slot, up) {
-                (Kind::Fraction | Kind::Root, 1, true) => 0,
-                (Kind::Fraction | Kind::Root, 0, false) => 1,
-                (Kind::Power, 0, false) => {
-                    self.path.truncate(depth);
-                    self.pos = item + 1;
-                    return true;
-                }
-                _ => continue,
-            };
-            let end = self.pos > 0;
-            self.path.truncate(depth);
-            self.enter(item, to, end);
-            return true;
-        }
-        // Up from beside an exponent goes into it.
-        let pos = self.pos;
-        let row = at(&mut self.root, &self.path);
-        let power = [pos, pos.wrapping_sub(1)]
-            .into_iter()
-            .find(|&index| matches!(row.get(index), Some(Item::Node(Kind::Power, _))));
-        match power {
-            Some(index) if up => {
-                self.enter(index, 0, index < pos);
-                true
+        #[cfg(all(target_os = "none", not(feature = "shared-library")))]
+        {
+            unsafe extern "Rust" {
+                #[link_name = "librecalc_editor_vertical"]
+                fn shared(editor: &mut Editor, up: bool) -> bool;
             }
-            _ => false,
+            return unsafe { shared(self, up) };
+        }
+        #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
+        {
+            for depth in (0..self.path.len()).rev() {
+                let (item, slot) = self.path[depth];
+                let to = match (self.kind(depth), slot, up) {
+                    (Kind::Fraction | Kind::Root, 1, true) => 0,
+                    (Kind::Fraction | Kind::Root, 0, false) => 1,
+                    (Kind::Power, 0, false) => {
+                        self.path.truncate(depth);
+                        self.pos = item + 1;
+                        return true;
+                    }
+                    _ => continue,
+                };
+                let end = self.pos > 0;
+                self.path.truncate(depth);
+                self.enter(item, to, end);
+                return true;
+            }
+            // Up from beside an exponent goes into it.
+            let pos = self.pos;
+            let row = at(&mut self.root, &self.path);
+            let power = [pos, pos.wrapping_sub(1)]
+                .into_iter()
+                .find(|&index| matches!(row.get(index), Some(Item::Node(Kind::Power, _))));
+            match power {
+                Some(index) if up => {
+                    self.enter(index, 0, index < pos);
+                    true
+                }
+                _ => false,
+            }
         }
     }
 
     pub fn backspace(&mut self) {
-        let pos = self.pos;
-        let row = at(&mut self.root, &self.path);
-        if pos > 0 {
-            // Goes into a structure that holds something, removes anything else.
-            if matches!(&row[pos - 1], Item::Node(_, boxes) if boxes.iter().any(|b| !b.is_empty()))
-            {
-                self.horizontal(false);
-            } else {
-                row.remove(pos - 1);
-                self.pos -= 1;
+        #[cfg(all(target_os = "none", not(feature = "shared-library")))]
+        {
+            unsafe extern "Rust" {
+                #[link_name = "librecalc_editor_backspace"]
+                fn shared(editor: &mut Editor);
             }
-            return;
+            return unsafe { shared(self) };
         }
-        // At the start of a box: the structure goes, its content stays.
-        let Some((item, slot)) = self.path.pop() else {
-            return;
-        };
-        let row = at(&mut self.root, &self.path);
-        let Item::Node(_, boxes) = row.remove(item) else {
-            unreachable!()
-        };
-        self.pos = item + boxes[..slot].iter().map(Vec::len).sum::<usize>();
-        row.splice(item..item, boxes.into_iter().flatten());
+        #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
+        {
+            let pos = self.pos;
+            let row = at(&mut self.root, &self.path);
+            if pos > 0 {
+                // Goes into a structure that holds something, removes anything else.
+                if matches!(&row[pos - 1], Item::Node(_, boxes) if boxes.iter().any(|b| !b.is_empty()))
+                {
+                    self.horizontal(false);
+                } else {
+                    row.remove(pos - 1);
+                    self.pos -= 1;
+                }
+                return;
+            }
+            // At the start of a box: the structure goes, its content stays.
+            let Some((item, slot)) = self.path.pop() else {
+                return;
+            };
+            let row = at(&mut self.root, &self.path);
+            let Item::Node(_, boxes) = row.remove(item) else {
+                unreachable!()
+            };
+            self.pos = item + boxes[..slot].iter().map(Vec::len).sum::<usize>();
+            row.splice(item..item, boxes.into_iter().flatten());
+        }
     }
 
     pub fn draw(&self, style: &Style) -> Drawing {
@@ -365,72 +476,83 @@ fn write(row: &[Item], out: &mut String) {
 
 /// Reads the math library's and Eigenmath's text (`1/2·√3`, `x^(2)`, `root(3,x)`...) into a row.
 pub fn parse(text: &str) -> Row {
-    fn group(chars: &mut impl Iterator<Item = char>) -> Row {
-        let mut items = core::iter::from_fn(|| match chars.find(|&c| c != ' ')? {
-            '(' => Some(Item::Node(Kind::Paren(true), vec![group(chars)])),
-            ')' => None,
-            c => Some(Item::Char(c)),
-        })
-        // An incomplete operand must not resume reading past this group's closing parenthesis.
-        .fuse()
-        .peekable();
-        let mut out = Row::new();
-        while let Some(item) = items.next() {
-            match item {
-                Item::Char('/') => {
-                    let start = operand_start(&out, out.len());
-                    let mut numerator = out.split_off(start);
-                    if let [Item::Node(Kind::Paren(_), boxes)] = numerator.as_mut_slice() {
-                        numerator = core::mem::take(&mut boxes[0]);
+    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
+    {
+        unsafe extern "Rust" {
+            #[link_name = "librecalc_editor_parse"]
+            fn shared(text: &str) -> Row;
+        }
+        return unsafe { shared(text) };
+    }
+    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
+    {
+        fn group(chars: &mut impl Iterator<Item = char>) -> Row {
+            let mut items = core::iter::from_fn(|| match chars.find(|&c| c != ' ')? {
+                '(' => Some(Item::Node(Kind::Paren(true), vec![group(chars)])),
+                ')' => None,
+                c => Some(Item::Char(c)),
+            })
+            // An incomplete operand must not resume reading past this group's closing parenthesis.
+            .fuse()
+            .peekable();
+            let mut out = Row::new();
+            while let Some(item) = items.next() {
+                match item {
+                    Item::Char('/') => {
+                        let start = operand_start(&out, out.len());
+                        let mut numerator = out.split_off(start);
+                        if let [Item::Node(Kind::Paren(_), boxes)] = numerator.as_mut_slice() {
+                            numerator = core::mem::take(&mut boxes[0]);
+                        }
+                        out.push(Item::Node(
+                            Kind::Fraction,
+                            vec![numerator, atom(&mut items)],
+                        ));
                     }
-                    out.push(Item::Node(
-                        Kind::Fraction,
-                        vec![numerator, atom(&mut items)],
-                    ));
-                }
-                Item::Char('^') => out.push(Item::Node(Kind::Power, vec![atom(&mut items)])),
-                Item::Char('√') => out.push(Item::Node(Kind::Sqrt, vec![atom(&mut items)])),
-                Item::Node(Kind::Paren(_), mut boxes) => {
-                    let name = ["sqrt", "abs", "root"].into_iter().find(|name| {
+                    Item::Char('^') => out.push(Item::Node(Kind::Power, vec![atom(&mut items)])),
+                    Item::Char('√') => out.push(Item::Node(Kind::Sqrt, vec![atom(&mut items)])),
+                    Item::Node(Kind::Paren(_), mut boxes) => {
+                        let name = ["sqrt", "abs", "root"].into_iter().find(|name| {
                         let start = out.len().wrapping_sub(name.len());
                         out.get(start..).is_some_and(|end| {
                             end.iter().zip(name.chars()).all(|(item, c)| matches!(item, Item::Char(d) if *d == c))
                         }) && !matches!(out.get(start.wrapping_sub(1)), Some(Item::Char(c)) if c.is_alphabetic())
                     });
-                    let Some(name) = name else {
-                        out.push(Item::Node(Kind::Paren(true), boxes));
-                        continue;
-                    };
-                    out.truncate(out.len() - name.len());
-                    out.push(match name {
-                        "sqrt" => Item::Node(Kind::Sqrt, boxes),
-                        "abs" => Item::Node(Kind::Abs, boxes),
-                        _ => {
-                            let mut index = boxes.remove(0);
-                            let comma = index
-                                .iter()
-                                .position(|item| matches!(item, Item::Char(',')));
-                            let radicand = comma.map_or(Row::new(), |comma| {
-                                let radicand = index.split_off(comma + 1);
-                                index.pop();
-                                radicand
-                            });
-                            Item::Node(Kind::Root, vec![index, radicand])
-                        }
-                    });
+                        let Some(name) = name else {
+                            out.push(Item::Node(Kind::Paren(true), boxes));
+                            continue;
+                        };
+                        out.truncate(out.len() - name.len());
+                        out.push(match name {
+                            "sqrt" => Item::Node(Kind::Sqrt, boxes),
+                            "abs" => Item::Node(Kind::Abs, boxes),
+                            _ => {
+                                let mut index = boxes.remove(0);
+                                let comma = index
+                                    .iter()
+                                    .position(|item| matches!(item, Item::Char(',')));
+                                let radicand = comma.map_or(Row::new(), |comma| {
+                                    let radicand = index.split_off(comma + 1);
+                                    index.pop();
+                                    radicand
+                                });
+                                Item::Node(Kind::Root, vec![index, radicand])
+                            }
+                        });
+                    }
+                    item => out.push(item),
                 }
-                item => out.push(item),
             }
+            out
         }
-        out
+        let mut chars = text.chars();
+        let mut row = group(&mut chars);
+        // A `)` without its `(` ends the group: skip it, as typing it does, and read on.
+        while !chars.as_str().is_empty() {
+            row.extend(group(&mut chars));
+        }
+        row
     }
-    let mut chars = text.chars();
-    let mut row = group(&mut chars);
-    // A `)` without its `(` ends the group: skip it, as typing it does, and read on.
-    while !chars.as_str().is_empty() {
-        row.extend(group(&mut chars));
-    }
-    row
 }
 
 /// The operand after `/`, `^` or `√`: `-`, then a number, a name with its arguments, a box or
@@ -492,47 +614,75 @@ pub struct Drawing {
 }
 
 pub fn draw(row: &[Item], cursor: Option<(&[(usize, usize)], usize)>, style: &Style) -> Drawing {
-    let laid = lay(row, Font::Body, cursor, style, false);
-    let (width, height, caret) = (
-        laid.width + 1,
-        laid.above + laid.below,
-        laid.caret.unwrap_or(0),
-    );
-    Drawing {
-        width,
-        height,
-        shapes: moved(laid.shapes, 0, laid.above).collect(),
-        caret,
+    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
+    {
+        unsafe extern "Rust" {
+            #[link_name = "librecalc_editor_draw"]
+            fn shared(
+                row: &[Item],
+                cursor: Option<(&[(usize, usize)], usize)>,
+                style: &Style,
+            ) -> Drawing;
+        }
+        return unsafe { shared(row, cursor, style) };
+    }
+    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
+    {
+        let laid = lay(row, Font::Body, cursor, style, false);
+        let (width, height, caret) = (
+            laid.width + 1,
+            laid.above + laid.below,
+            laid.caret.unwrap_or(0),
+        );
+        Drawing {
+            width,
+            height,
+            shapes: moved(laid.shapes, 0, laid.above).collect(),
+            caret,
+        }
     }
 }
 
 /// The lines `row` breaks into to fit `width`: between its items, after an operator or comma, or
 /// before ≈, when one fits.
 pub fn wrap(row: &[Item], width: i16, style: &Style) -> Vec<Range<usize>> {
-    let stops = lay(row, Font::Body, None, style, false).stops;
-    let mut lines = Vec::new();
-    let mut start = 0;
-    while start < row.len() || lines.is_empty() {
-        let left = start.checked_sub(1).map_or(0, |before| stops[before]);
-        let fit = (start + 1..=row.len())
-            .take_while(|&end| stops[end - 1] - left <= width)
-            .last()
-            .unwrap_or(start + 1)
-            .min(row.len());
-        let end = match fit == row.len() {
-            true => fit,
-            false => (start + 1..=fit)
-                .rev()
-                .find(|&end| match (&row[end - 1], &row[end]) {
-                    (Item::Char('+' | '-' | '*' | '=' | ','), _) | (_, Item::Char('≈')) => true,
-                    _ => false,
-                })
-                .unwrap_or(fit),
-        };
-        lines.push(start..end);
-        start = end;
+    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
+    {
+        unsafe extern "Rust" {
+            #[link_name = "librecalc_editor_wrap"]
+            fn shared(row: &[Item], width: i16, style: &Style) -> Vec<Range<usize>>;
+        }
+        return unsafe { shared(row, width, style) };
     }
-    lines
+    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
+    {
+        let stops = lay(row, Font::Body, None, style, false).stops;
+        let mut lines = Vec::new();
+        let mut start = 0;
+        while start < row.len() || lines.is_empty() {
+            let left = start.checked_sub(1).map_or(0, |before| stops[before]);
+            let fit = (start + 1..=row.len())
+                .take_while(|&end| stops[end - 1] - left <= width)
+                .last()
+                .unwrap_or(start + 1)
+                .min(row.len());
+            let end = match fit == row.len() {
+                true => fit,
+                false => (start + 1..=fit)
+                    .rev()
+                    .find(|&end| match (&row[end - 1], &row[end]) {
+                        (Item::Char('+' | '-' | '*' | '=' | ','), _) | (_, Item::Char('≈')) => {
+                            true
+                        }
+                        _ => false,
+                    })
+                    .unwrap_or(fit),
+            };
+            lines.push(start..end);
+            start = end;
+        }
+        lines
+    }
 }
 
 /// `shapes` moved by `x`, `y`.
@@ -806,5 +956,71 @@ mod tests {
         assert_eq!(round_trip("2)+3"), "2+3");
         assert_eq!(round_trip("(1+2))*4"), "(1+2)*4");
         assert_eq!(round_trip("(1+2)*4"), "(1+2)*4");
+    }
+}
+
+#[cfg(all(target_os = "none", feature = "shared-library"))]
+mod exports {
+    use super::{Drawing, Editor, Item, Kind, Row, Style, draw, parse, wrap};
+    use crate::Ui;
+    use alloc::string::String;
+    use alloc::vec::Vec;
+    use core::ops::Range;
+
+    #[unsafe(export_name = "librecalc_editor_parse")]
+    pub extern "Rust" fn editor_parse(text: &str) -> Row {
+        parse(text)
+    }
+    #[unsafe(export_name = "librecalc_editor_draw")]
+    pub extern "Rust" fn editor_draw(
+        row: &[Item],
+        cursor: Option<(&[(usize, usize)], usize)>,
+        style: &Style,
+    ) -> Drawing {
+        draw(row, cursor, style)
+    }
+    #[unsafe(export_name = "librecalc_editor_wrap")]
+    pub extern "Rust" fn editor_wrap(row: &[Item], width: i16, style: &Style) -> Vec<Range<usize>> {
+        wrap(row, width, style)
+    }
+    #[unsafe(export_name = "librecalc_editor_keys")]
+    pub extern "Rust" fn editor_keys(editor: &mut Editor, ui: &mut Ui) -> bool {
+        editor.keys(ui)
+    }
+    #[unsafe(export_name = "librecalc_editor_text")]
+    pub extern "Rust" fn editor_text(editor: &Editor) -> String {
+        editor.text()
+    }
+    #[unsafe(export_name = "librecalc_editor_before")]
+    pub extern "Rust" fn editor_before(editor: &mut Editor) -> Option<char> {
+        editor.before()
+    }
+    #[unsafe(export_name = "librecalc_editor_node")]
+    pub extern "Rust" fn editor_node(editor: &mut Editor, kind: Kind, slot: usize) {
+        editor.node(kind, slot);
+    }
+    #[unsafe(export_name = "librecalc_editor_type_str")]
+    pub extern "Rust" fn editor_type_str(editor: &mut Editor, text: &str) {
+        editor.type_str(text);
+    }
+    #[unsafe(export_name = "librecalc_editor_paste")]
+    pub extern "Rust" fn editor_paste(editor: &mut Editor, text: &str) {
+        editor.paste(text);
+    }
+    #[unsafe(export_name = "librecalc_editor_horizontal")]
+    pub extern "Rust" fn editor_horizontal(editor: &mut Editor, right: bool) {
+        editor.horizontal(right);
+    }
+    #[unsafe(export_name = "librecalc_editor_home")]
+    pub extern "Rust" fn editor_home(editor: &mut Editor, end: bool) {
+        editor.home(end);
+    }
+    #[unsafe(export_name = "librecalc_editor_vertical")]
+    pub extern "Rust" fn editor_vertical(editor: &mut Editor, up: bool) -> bool {
+        editor.vertical(up)
+    }
+    #[unsafe(export_name = "librecalc_editor_backspace")]
+    pub extern "Rust" fn editor_backspace(editor: &mut Editor) {
+        editor.backspace();
     }
 }
