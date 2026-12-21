@@ -166,6 +166,23 @@ fn tile_panel(
     let movable = !identity.is_empty();
     let can_hide = movable && identity != "apps.settings";
     let above = usize::from(can_hide) + usize::from(has_hidden);
+    // First focusable index of each row, top to bottom. The move row has two cells.
+    let mut rows = [0usize; 4];
+    let mut row_count = 0;
+    if can_hide {
+        rows[row_count] = 0;
+        row_count += 1;
+    }
+    if has_hidden {
+        rows[row_count] = usize::from(can_hide);
+        row_count += 1;
+    }
+    if movable {
+        rows[row_count] = above;
+        row_count += 1;
+    }
+    rows[row_count] = above + if movable { 2 } else { 0 };
+    row_count += 1;
     // Up and Down step through the single-column rows: the two half-width move cells would
     // otherwise be skipped by the geometric focus search.
     let (mut down, mut up) = (false, false);
@@ -194,7 +211,7 @@ fn tile_panel(
                 if has_hidden {
                     let row = tool_item(ui, lang.t("home.hidden_apps"));
                     if row.focused {
-                        rel = Some(1);
+                        rel = Some(usize::from(can_hide));
                     }
                     if row.clicked {
                         action = Some(ToolAction::Hidden);
@@ -232,7 +249,7 @@ fn tile_panel(
                 }
                 let row = tool_item(ui, lang.t("settings.power_off"));
                 if row.focused {
-                    rel = Some(above + 2);
+                    rel = Some(above + if movable { 2 } else { 0 });
                 }
                 if row.clicked {
                     action = Some(ToolAction::Off);
@@ -241,28 +258,23 @@ fn tile_panel(
             back = ui.take(Key::Back);
         });
     if let Some(rel) = rel {
-        let next = if down {
-            if rel < above {
-                Some(above)
-            } else if rel < above + 2 {
-                Some(above + 2)
-            } else {
-                None
+        let mut current = 0;
+        for (index, &first) in rows[..row_count].iter().enumerate() {
+            if rel == first || (movable && first == above && rel == above + 1) {
+                current = index;
+                break;
             }
+        }
+        let target = if down {
+            current + 1
         } else if up {
-            if rel == above + 2 {
-                Some(above)
-            } else if rel >= above && rel < above + 2 && above > 0 {
-                Some(above - 1)
-            } else {
-                None
-            }
+            current.checked_sub(1).unwrap_or(0)
         } else {
-            None
+            current
         };
-        if let Some(target) = next {
+        if (down || up) && target < row_count && target != current {
             let base = ui.focus - rel;
-            ui.set_focus(base + target);
+            ui.set_focus(base + rows[target]);
         }
     }
     (back, action)
