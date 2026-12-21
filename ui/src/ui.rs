@@ -160,6 +160,7 @@ struct Element {
     color: u16,
     focusable: Option<usize>,
     focused: bool,
+    ring: bool,
     /// Where the focus box goes, from the element's top left, when not around all of it.
     highlight: Option<Rect>,
     end: usize,
@@ -181,8 +182,9 @@ pub struct Ui {
     motions: Vec<Motion>,
     motion: usize,
     highlight: Motion,
-    /// The focus box, its radius and clip, and a key that changes when it moves: it slides then.
-    focused: Option<(Rect, u16, Rect, i32)>,
+    /// The focus box, its radius and clip, a key that changes when it moves (it slides then), and
+    /// whether it is only a ring.
+    focused: Option<(Rect, u16, Rect, i32, bool)>,
     clip: Rect,
     now: u64,
     animating: bool,
@@ -371,8 +373,9 @@ pub fn run(mut app: impl FnMut(&mut Ui)) -> u32 {
             ui.arrange(overlay, rect);
         }
         ui.elements.clear();
-        if let Some((rect, radius, clip, key)) = ui.focused.take() {
+        if let Some((rect, radius, clip, key, only_ring)) = ui.focused.take() {
             let Theme {
+                accent,
                 focus,
                 focus_alpha,
                 ring,
@@ -380,26 +383,44 @@ pub fn run(mut app: impl FnMut(&mut Ui)) -> u32 {
                 ..
             } = ui.theme;
             let rect = ui.highlight.at(key, rect, ui.now, 150, &mut ui.animating);
-            let shape = Shape::Fill {
-                radius,
-                alpha: focus_alpha,
-            };
-            ui.commands.push(Command {
-                rect,
-                clip,
-                color: focus,
-                shape,
-            });
-            let shape = Shape::Outline {
-                radius,
-                alpha: ring_alpha,
-            };
-            ui.commands.push(Command {
-                rect,
-                clip,
-                color: ring,
-                shape,
-            });
+            if only_ring {
+                let inner = Rect {
+                    x: rect.x + 1,
+                    y: rect.y + 1,
+                    width: rect.width - 2,
+                    height: rect.height - 2,
+                };
+                for (rect, radius) in [(rect, radius), (inner, radius.saturating_sub(1))] {
+                    let shape = Shape::Outline { radius, alpha: 255 };
+                    ui.commands.push(Command {
+                        rect,
+                        clip,
+                        color: accent,
+                        shape,
+                    });
+                }
+            } else {
+                let shape = Shape::Fill {
+                    radius,
+                    alpha: focus_alpha,
+                };
+                ui.commands.push(Command {
+                    rect,
+                    clip,
+                    color: focus,
+                    shape,
+                });
+                let shape = Shape::Outline {
+                    radius,
+                    alpha: ring_alpha,
+                };
+                ui.commands.push(Command {
+                    rect,
+                    clip,
+                    color: ring,
+                    shape,
+                });
+            }
         }
 
         let (focus, range) = match (ui.modal.take(), ui.behind) {
@@ -794,6 +815,11 @@ impl Node<'_> {
         self
     }
 
+    pub fn ring(mut self) -> Self {
+        self.element().ring = true;
+        self
+    }
+
     pub fn show(self, content: impl FnOnce(&mut Ui)) -> Response {
         let Node { ui, index } = self;
         let (focused, outer, first) = (ui.elements[index].focused, ui.color, ui.focusables);
@@ -911,6 +937,7 @@ impl Ui {
             color,
             focusable,
             focused,
+            ring,
             highlight,
             ..
         } = self.elements[index];
@@ -937,7 +964,7 @@ impl Ui {
                 ..inside
             };
             let key = (self.focus as i32) << 20 | i32::from(inside.x) << 10 | i32::from(inside.y);
-            self.focused = Some((target, radius, clip, key));
+            self.focused = Some((target, radius, clip, key, ring));
         }
         match *kind {
             Kind::Text(ref text, font) => draw(rect, color, Shape::Text(text.clone(), font)),
