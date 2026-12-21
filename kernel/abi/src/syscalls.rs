@@ -179,7 +179,11 @@ macro_rules! syscall_definitions {
                 Ok(())
             }
             0x82 => fn store_del(key: &[u8]) -> () {
-                crate::storage::del(key)
+                crate::storage::del(key)?;
+                if key == librecalc_abi::setting::BRIGHTNESS {
+                    crate::keyboard::set_brightness(0);
+                }
+                Ok(())
             }
             /// The `index`th key that starts with `prefix`, in place like `store_get`.
             0x83 => fn store_keys(prefix: &[u8], index: u32) -> &'static [u8] {

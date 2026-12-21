@@ -160,14 +160,45 @@ fn slot_text(lang: Lang, region: u32) -> String {
         .replace("{total}", &byte_size(total))
 }
 
+/// Removes every `settings/` record, leaving app data and saves alone.
+fn reset_settings() {
+    let mut key = [0u8; 64];
+    while let Ok(find) = librecalc_abi::store_keys(b"settings/", 0) {
+        let length = find.len().min(key.len());
+        key[..length].copy_from_slice(&find[..length]);
+        if librecalc_abi::store_del(&key[..length]).is_err() {
+            break;
+        }
+    }
+}
+
 fn main() -> u32 {
     let mut page = Page::Main;
     let mut precision_input = get_precision().to_string();
     let mut precision_error = false;
+    let mut confirm_reset = false;
 
     graphite_ui::run(|ui| {
         let s = Lang::current();
         let before = page;
+
+        if confirm_reset {
+            ui.status_bar(s.t("settings.storage"));
+            if let Some(choice) = ui
+                .dialog(
+                    s.t("settings.reset_title"),
+                    s.t("settings.reset_message"),
+                    &[s.t("settings.cancel"), s.t("settings.reset")],
+                )
+                .0
+            {
+                if choice == 1 {
+                    reset_settings();
+                }
+                confirm_reset = false;
+            }
+            return;
+        }
 
         if page == Page::Main && ui.take(Key::Back) {
             let _ = librecalc_abi::exit(0);
@@ -216,7 +247,7 @@ fn main() -> u32 {
                     }
 
                     if ui
-                        .list_row(Icon::CircleDashed, s.t("settings.display"), "3")
+                        .list_row(Icon::CircleDashed, s.t("settings.display"), "4")
                         .clicked
                     {
                         page = Page::Display;
@@ -230,22 +261,17 @@ fn main() -> u32 {
                     }
 
                     if ui
+                        .list_row(Icon::CircleDashed, s.t("settings.storage"), "")
+                        .clicked
+                    {
+                        page = Page::Storage;
+                    }
+
+                    if ui
                         .list_row(Icon::CircleDashed, s.t("settings.about"), "LibreCalc")
                         .clicked
                     {
                         page = Page::About;
-                    }
-
-                    let (used, capacity) = store_stats();
-                    if ui
-                        .list_row(
-                            Icon::CircleDashed,
-                            s.t("settings.storage"),
-                            &format!("{} / {}", byte_size(used), byte_size(capacity)),
-                        )
-                        .clicked
-                    {
-                        page = Page::Storage;
                     }
 
                     if ui.button(s.t("settings.power_off")).clicked {
@@ -279,6 +305,10 @@ fn main() -> u32 {
                                 ui.text(k).font(Font::BodyStrong).grow(1);
                                 ui.text(&v).font(Font::Body).color(accent);
                             });
+                    }
+
+                    if ui.button(s.t("settings.reset_settings")).clicked {
+                        confirm_reset = true;
                     }
 
                     if ui.button(s.t("settings.back")).clicked {
@@ -538,8 +568,10 @@ fn main() -> u32 {
 
                     for (k, v) in rows {
                         ui.row()
+                            .focusable()
+                            .height(48)
                             .background(surface)
-                            .radius(8)
+                            .radius(10)
                             .padding(10, 6)
                             .align(Align::Center)
                             .show(|ui| {
