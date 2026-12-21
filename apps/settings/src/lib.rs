@@ -297,7 +297,7 @@ fn main() -> u32 {
                     for (k, v) in rows {
                         ui.row()
                             .focusable()
-                            .height(48)
+                            .height(29)
                             .background(surface)
                             .radius(8)
                             .padding(10, 6)
@@ -570,9 +570,9 @@ fn main() -> u32 {
                     for (k, v) in rows {
                         ui.row()
                             .focusable()
-                            .height(48)
+                            .height(29)
                             .background(surface)
-                            .radius(10)
+                            .radius(8)
                             .padding(10, 6)
                             .align(Align::Center)
                             .show(|ui| {
