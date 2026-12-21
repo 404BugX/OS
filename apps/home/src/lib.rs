@@ -25,6 +25,121 @@ librecalc_abi::app!(
 const LOW_BATTERY: u32 = 10;
 const EXTERNAL_APP_COLOR: u16 = 0x632C;
 const BLOCK: u32 = 64 * 1024;
+const HIDDEN: &[u8] = b"home/hidden";
+
+/// The apps hidden from the grid, by name (the name key for built-in apps, their own name for
+/// external ones), one a line in the store.
+fn load_hidden() -> Vec<String> {
+    let mut hidden = Vec::new();
+    if let Ok(value) = librecalc_abi::store_get(HIDDEN) {
+        if let Ok(names) = core::str::from_utf8(value) {
+            for name in names.split('\n') {
+                if !name.is_empty() {
+                    hidden.push(String::from(name));
+                }
+            }
+        }
+    }
+    hidden
+}
+
+#[inline(never)]
+fn is_hidden(hidden: &[String], name: &str) -> bool {
+    hidden.iter().any(|hidden_name| hidden_name == name)
+}
+
+fn save_hidden(hidden: &[String]) {
+    if hidden.is_empty() {
+        let _ = librecalc_abi::store_del(HIDDEN);
+        return;
+    }
+    let mut names = String::new();
+    for (index, name) in hidden.iter().enumerate() {
+        if index > 0 {
+            names.push('\n');
+        }
+        names.push_str(name);
+    }
+    let _ = librecalc_abi::store_set(HIDDEN, names.as_bytes());
+}
+
+/// The Toolbox menu: on an app (`Tile`), or the list of hidden apps (`Hidden`).
+enum Menu {
+    None,
+    Tile(&'static str),
+    Hidden,
+}
+
+
+enum HiddenAction {
+    Stay,
+    Close,
+    Open(usize),
+    Restore(usize),
+}
+
+/// The hidden apps panel: the same bottom panel as `Ui::menu`, each row opening the app and its
+/// right-hand "Show" putting it back in the grid.
+#[inline(never)]
+fn hidden_panel(ui: &mut Ui, lang: Lang, hidden: &[String], armed: bool) -> HiddenAction {
+    let (surface, track) = (ui.theme.surface, ui.theme.track);
+    let (secondary, accent) = (ui.theme.secondary, ui.theme.accent);
+    let shown = hidden.len().min(5) as i16;
+    let (mut restore, mut opened) = (None, None);
+    let mut closed = false;
+    ui.overlay(Align::End)
+        .width(260)
+        .background(surface)
+        .radius(16)
+        .padding(14, 12)
+        .gap(8)
+        .show(|ui| {
+            ui.text(lang.t("home.hidden_apps_title"))
+                .font(Font::SmallStrong)
+                .color(secondary);
+            ui.column()
+                .scroll()
+                .gap(8)
+                .height(shown * 36 + (shown - 1).max(0) * 8)
+                .show(|ui| {
+                    for (index, app) in hidden.iter().enumerate() {
+                        ui.row().background(track).radius(10).show(|ui| {
+                            let open = ui
+                                .row()
+                                .focusable()
+                                .radius(10)
+                                .grow(1)
+                                .padding(10, 8)
+                                .show(|ui| {
+                                    ui.text(lang.t(app)).font(Font::Body);
+                                });
+                            let show = ui
+                                .row()
+                                .focusable()
+                                .radius(10)
+                                .padding(10, 8)
+                                .show(|ui| {
+                                    ui.text(lang.t("home.show_app"))
+                                        .font(Font::BodyStrong)
+                                        .color(accent);
+                                });
+                            if armed && open.clicked {
+                                opened = Some(index);
+                            } else if armed && show.clicked {
+                                restore = Some(index);
+                            }
+                        });
+                    }
+                });
+            closed = ui.take(Key::Back);
+        });
+    match (restore, opened) {
+        (Some(index), _) => HiddenAction::Restore(index),
+        (_, Some(index)) => HiddenAction::Open(index),
+        _ if closed => HiddenAction::Close,
+        _ => HiddenAction::Stay,
+    }
+}
 
 fn main() -> u32 {
     let mut headers = [0; 64];
@@ -41,6 +156,9 @@ fn main() -> u32 {
     let mut channel = Channel::default();
     let mut prompt = Prompt::None;
     let mut icons = icon::Icons::new();
+    let mut hidden = load_hidden();
+    let mut menu = Menu::None;
+    let mut menu_fresh = false;
 
     let mut warned = false;
     graphite_ui::run(|ui| {
@@ -86,6 +204,7 @@ fn main() -> u32 {
         }
         show_prompt(ui, lang, &mut channel, &mut prompt, &mut external);
         let surface = ui.theme.surface;
+        let mut menu_tile = None;
         ui.status_bar("LibreCalc");
         ui.column().scroll().grow(1).padding(10, 4).show(|ui| {
             if apps.is_empty() && external.is_empty() {
@@ -93,15 +212,25 @@ fn main() -> u32 {
             }
             ui.grid(3).gap(8).show(|ui| {
                 for app in &apps {
+                    if is_hidden(&hidden, app.name()) {
+                        continue;
+                    }
                     let icon = app.icon();
                     let (color, icon) =
                         ((icon >> 16) as u16, Icon::ALL.get(icon as usize & 0xFFFF));
                     let icon = *icon.unwrap_or(&Icon::CircleDashed);
-                    if tile(ui, surface, Glyph::Icon(color, icon), lang.t(app.name())).clicked {
+                    let response =
+                        tile(ui, surface, Glyph::Icon(color, icon), lang.t(app.name()));
+                    if response.clicked {
                         let _ = ui.launch(app.address());
+                    } else if response.focused && ui.take(Key::Toolbox) {
+                        menu_tile = Some(app.name());
                     }
                 }
                 for &app in &external {
+                    if is_hidden(&hidden, app.name()) {
+                        continue;
+                    }
                     let glyph = match icons.get(app.icon()) {
                         Some(image) => Glyph::Image(image),
                         None => Glyph::Icon(EXTERNAL_APP_COLOR, Icon::CircleDashed),
@@ -109,6 +238,8 @@ fn main() -> u32 {
                     let response = tile(ui, surface, glyph, app.name());
                     if response.clicked {
                         let _ = ui.launch(app.address());
+                    } else if response.focused && ui.take(Key::Toolbox) {
+                        menu_tile = Some(app.name());
                     } else if response.focused && ui.take(Key::Backspace) {
                         prompt = Prompt::Delete {
                             address: app.address(),
@@ -119,6 +250,88 @@ fn main() -> u32 {
                 }
             });
         });
+
+        if let Some(name) = menu_tile {
+            menu = Menu::Tile(name);
+        } else if matches!(menu, Menu::None)
+            && matches!(prompt, Prompt::None)
+            && ui.take(Key::Toolbox)
+        {
+            menu = Menu::Tile("");
+        }
+        match core::mem::replace(&mut menu, Menu::None) {
+            Menu::None => {}
+            Menu::Tile(identity) => {
+                let title = if identity.is_empty() {
+                    "LibreCalc"
+                } else {
+                    lang.t(identity)
+                };
+                // Settings can't be hidden: they are where you turn things back on.
+                let can_hide = !identity.is_empty() && identity != "apps.settings";
+                let mut items = ["", "", ""];
+                let mut n = 0;
+                if can_hide {
+                    items[n] = lang.t("home.hide_app");
+                    n += 1;
+                }
+                let hidden_at = n;
+                if !hidden.is_empty() {
+                    items[n] = lang.t("home.hidden_apps");
+                    n += 1;
+                }
+                items[n] = lang.t("settings.power_off");
+                n += 1;
+                match ui.menu(title, &items[..n]).0 {
+                    Some(Some(index)) if can_hide && index == 0 => {
+                        hidden.push(String::from(identity));
+                        save_hidden(&hidden);
+                    }
+                    Some(Some(index)) if index == hidden_at && index + 1 < n => {
+                        menu = Menu::Hidden;
+                        menu_fresh = true;
+                        ui.set_focus(0);
+                    }
+                    Some(Some(index)) if index + 1 == n => {
+                        let _ = librecalc_abi::power_off();
+                    }
+                    Some(None) => {}
+                    _ => menu = Menu::Tile(identity),
+                }
+            }
+            Menu::Hidden => match hidden_panel(ui, lang, &hidden, {
+                if menu_fresh {
+                    menu_fresh = ui.pressed(Key::OK) || ui.pressed(Key::EXE);
+                }
+                !menu_fresh
+            }) {
+                HiddenAction::Restore(index) => {
+                    hidden.remove(index);
+                    save_hidden(&hidden);
+                    if !hidden.is_empty() {
+                        menu = Menu::Hidden;
+                    }
+                }
+                HiddenAction::Open(index) => {
+                    let name = hidden[index].as_str();
+                    let address = apps
+                        .iter()
+                        .find(|app| app.name() == name)
+                        .map(|app| app.address())
+                        .or_else(|| {
+                            external
+                                .iter()
+                                .find(|app| app.name() == name)
+                                .map(|app| app.address())
+                        });
+                    if let Some(address) = address {
+                        let _ = librecalc_abi::launch(address);
+                    }
+                }
+                HiddenAction::Stay => menu = Menu::Hidden,
+                HiddenAction::Close => {}
+            },
+        }
     })
 }
 
