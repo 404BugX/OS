@@ -699,6 +699,32 @@
     "script_too_large": "Het script is groter dan 32 KiB",
     "no_memory": "Niet genoeg geheugen om Python te starten"
   },
+  "browser": {
+    "connecting": "Verbinden...",
+    "scanning": "Netwerken zoeken...",
+    "joining": "Verbinden met {name}...",
+    "connect": "Verbinden",
+    "address": "Adres",
+    "forward": "Vooruit",
+    "reload": "Vernieuwen",
+    "wifi": "Wifi",
+    "server": "Server",
+    "host": "Host",
+    "user": "Gebruiker",
+    "search": "Zoeken of adres",
+    "password": "Wachtwoord",
+    "ok": "OK",
+    "no_adapter": "Sluit de wifi-adapter aan.",
+    "no_wifi": "Niet verbonden met wifi.",
+    "no_server": "Vul het adres van de server in.",
+    "bad_server": "Het adres van de server klopt niet.",
+    "cant_connect": "Kan de server niet bereiken.",
+    "login_refused": "De server weigerde de login.",
+    "not_chromium": "De server is geen Chromium.",
+    "closed": "De server heeft de verbinding gesloten.",
+    "timed_out": "De server gaf geen antwoord.",
+    "join_failed": "Verbinden met het netwerk mislukt."
+  },
   "apps": {
     "home": "Start",
     "calculation": "Rekenen",
@@ -712,6 +738,7 @@
     "statistics": "Statistiek",
     "solver": "Oplosser",
     "python": "Python",
-    "probability": "Kansen"
+    "probability": "Kansen",
+    "browser": "Browser"
   }
 }

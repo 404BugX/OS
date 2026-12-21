@@ -104,7 +104,9 @@ fn sleepy() -> bool {
         let screen = SCREEN.borrow(cs).borrow();
         now.saturating_sub(screen.as_ref().unwrap().active)
     });
-    auto_off().is_some_and(|after| idle >= after) && !n0120_hardware::usb_powered()
+    auto_off().is_some_and(|after| idle >= after)
+        && !n0120_hardware::usb_powered()
+        && !crate::usb::computer()
 }
 
 fn sleep() {
@@ -157,6 +159,21 @@ pub fn sleep_until(owner: u32, next: &mut Option<usize>, end: u64) {
         let timeout = (end - micros()).min(u32::MAX.into()) as u32;
         keys = wait_event(owner, next, keys, timeout);
     }
+}
+
+/// Whether SHIFT, ALPHA and HOME were just pressed together, read straight from the keys for an
+/// app that isn't waiting for them. They then count as seen, so the next app isn't closed too.
+pub fn force_close_pressed() -> bool {
+    let keys = n0120_hardware::read_keyboard();
+    cortex_m::interrupt::free(|cs| {
+        let state = STATE.borrow(cs);
+        let pressed = keys & !state.get().0;
+        let close = keys & FORCE_CLOSE == FORCE_CLOSE && pressed & FORCE_CLOSE != 0;
+        if close {
+            state.set((keys, false, 0, false, false));
+        }
+        close
+    })
 }
 
 fn update_keys(keys: u64, owner: u32, next: &mut Option<usize>) -> u64 {

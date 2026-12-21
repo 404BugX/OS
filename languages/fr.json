@@ -699,6 +699,32 @@
     "script_too_large": "Le script dépasse 32 Kio",
     "no_memory": "Pas assez de mémoire pour lancer Python"
   },
+  "browser": {
+    "connecting": "Connexion...",
+    "scanning": "Recherche des réseaux...",
+    "joining": "Connexion à {name}...",
+    "connect": "Se connecter",
+    "address": "Adresse",
+    "forward": "Suivant",
+    "reload": "Actualiser",
+    "wifi": "Wi-Fi",
+    "server": "Serveur",
+    "host": "Hôte",
+    "user": "Utilisateur",
+    "search": "Recherche ou adresse",
+    "password": "Mot de passe",
+    "ok": "OK",
+    "no_adapter": "Branchez l'adaptateur Wi-Fi.",
+    "no_wifi": "Pas connecté au Wi-Fi.",
+    "no_server": "Saisissez l'adresse du serveur.",
+    "bad_server": "L'adresse du serveur n'est pas valide.",
+    "cant_connect": "Impossible de joindre le serveur.",
+    "login_refused": "Le serveur a refusé la connexion.",
+    "not_chromium": "Ce serveur n'est pas Chromium.",
+    "closed": "Le serveur a fermé la connexion.",
+    "timed_out": "Le serveur n'a pas répondu.",
+    "join_failed": "Impossible de rejoindre le réseau."
+  },
   "apps": {
     "home": "Accueil",
     "calculation": "Calcul",
@@ -712,6 +738,7 @@
     "statistics": "Statistiques",
     "solver": "Équations",
     "python": "Python",
-    "probability": "Probabilités"
+    "probability": "Probabilités",
+    "browser": "Navigateur"
   }
 }

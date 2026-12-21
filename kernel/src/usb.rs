@@ -79,7 +79,7 @@ pub fn computer() -> bool {
         let Some(device) = device.as_mut() else {
             return false;
         };
-        device.computer &= usb_powered();
+        device.computer &= device.present();
         device.computer
     })
 }
@@ -123,7 +123,7 @@ fn transfer(
             return Err(Error::EBUSY);
         }
         device.interface.owner = Some(owner);
-        if !usb_powered() {
+        if !device.present() {
             return Err(Error::EPIPE);
         }
         if device.interface.resetting || device.usb.state() != UsbDeviceState::Configured {
@@ -195,6 +195,12 @@ fn OTG_HS() {
 }
 
 impl Device {
+    /// Whether a host is attached. Hosts that supply no VBUS, such as an ESP32-S3 acting as a
+    /// network bridge, are only seen while configured: unplugging them suspends the bus.
+    fn present(&self) -> bool {
+        usb_powered() || self.usb.state() == UsbDeviceState::Configured
+    }
+
     fn update_receiver(&mut self) {
         let ready = self.interface.owner.is_some()
             && !self.interface.pending

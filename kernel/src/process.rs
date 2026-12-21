@@ -2,7 +2,7 @@
 use core::cell::RefCell;
 use cortex_m::{
     interrupt::Mutex,
-    peripheral::{DCB, FPU, SCB},
+    peripheral::{DCB, FPU, SCB, SYST},
 };
 use librecalc_abi::{AppHeader, Error, ExternalAppHeader, app::APP_MAGIC};
 use n0120_hardware::NWA_RAM;
@@ -106,6 +106,11 @@ pub fn init() {
         (*SCB::PTR).shcsr.modify(|value| value | 0b111 << 16);
         (*SCB::PTR).shpr[7].write(0xF0);
         (*FPU::PTR).fpccr.modify(|value| value & !(1 << 30));
+        // SysTick, ten times a second on the CPU clock / 8, at SVCall's priority: see `tick_entry`.
+        (*SCB::PTR).shpr[11].write(0xF0);
+        (*SYST::PTR).rvr.write(n0120_hardware::FAST_CPU_MHZ * 1_000_000 / 8 / 10);
+        (*SYST::PTR).cvr.write(0);
+        (*SYST::PTR).csr.write(0b011);
         // MON_EN: without a debugger, BKPT goes to DebugMonitor (an app fault), not HardFault.
         (*DCB::PTR).demcr.modify(|value| value | 1 << 16);
     }
@@ -366,6 +371,39 @@ unsafe extern "C" fn fault_entry() {
 
 unsafe extern "C" {
     fn HardFault();
+}
+
+/// Closes the running app when SHIFT, ALPHA and HOME are pressed, even one that never waits for
+/// keys. It never interrupts the kernel, which runs at the same priority.
+#[unsafe(naked)]
+#[unsafe(export_name = "SysTick")]
+unsafe extern "C" fn tick_entry() {
+    core::arch::naked_asm!(
+        "and r0, lr, #0xC",
+        "cmp r0, #0xC",
+        "it ne",
+        "bxne lr",
+        "push {{r0, lr}}",
+        "bl {tick}",
+        "pop {{r1, lr}}",
+        "cbz r0, 1f",
+        // Continue the app that gets the screen, like `fault_entry`.
+        "ldmia r0!, {{r4-r11, lr}}",
+        "tst lr, #0x10",
+        "it eq",
+        "vldmiaeq r0!, {{s16-s31}}",
+        "msr PSP, r0",
+        "1:",
+        "bx lr",
+        tick = sym tick,
+    );
+}
+
+extern "C" fn tick() -> usize {
+    match crate::keyboard::force_close_pressed() {
+        true => current().map_or(0, |(id, _)| exit(id, Err(Error::EINTR))),
+        false => 0,
+    }
 }
 
 extern "C" fn fault() -> usize {

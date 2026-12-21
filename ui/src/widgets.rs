@@ -48,24 +48,40 @@ impl Ui {
         let Theme {
             secondary, accent, ..
         } = self.theme;
+        let lock = Key::AlphaLock.is_pressed(self.held);
+        let modifier = match (
+            Key::ShiftOn.is_pressed(self.held),
+            lock || Key::AlphaOn.is_pressed(self.held),
+        ) {
+            (false, false) => "",
+            (true, false) => "shift",
+            (false, true) => "alpha",
+            (true, true) => "ALPHA",
+        };
+        // A title too long for the bar is cut short. Its room is the bar less its padding, what
+        // sits on the right (the battery icon, and the lock's), and a 4-pixel gap before each.
+        let width = |text: &str| text_size(text, Font::SmallStrong).width;
+        let right = [modifier, &clock, "|", &battery].into_iter();
+        let right: i16 = right
+            .filter(|text| !text.is_empty())
+            .map(|text| width(text) + 4)
+            .sum();
+        let room = 296 - 4 - right - 20 * (1 + i16::from(lock));
+        let mut title = String::from(title);
+        if width(&title) > room {
+            while !title.is_empty() && width(&title) + width("...") > room {
+                title.pop();
+            }
+            title.push_str("...");
+        }
         self.row()
             .height(22)
             .padding(12, 3)
             .gap(4)
             .align(Align::Center)
             .show(|ui| {
-                ui.text(title).font(Font::SmallStrong).color(secondary);
+                ui.text(&title).font(Font::SmallStrong).color(secondary);
                 ui.spacer();
-                let lock = Key::AlphaLock.is_pressed(ui.held);
-                let modifier = match (
-                    Key::ShiftOn.is_pressed(ui.held),
-                    lock || Key::AlphaOn.is_pressed(ui.held),
-                ) {
-                    (false, false) => "",
-                    (true, false) => "shift",
-                    (false, true) => "alpha",
-                    (true, true) => "ALPHA",
-                };
                 if !modifier.is_empty() {
                     ui.text(modifier).font(Font::SmallStrong).color(accent);
                 }
