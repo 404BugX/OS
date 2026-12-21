@@ -770,306 +770,341 @@ fn turn(rect: Rect, column: bool) -> Rect {
 
 impl Ui {
     fn children(&self, index: usize) -> Vec<usize> {
-        let inside = |child: usize| (child < self.elements[index].end).then_some(child);
-        core::iter::successors(inside(index + 1), |&child| inside(self.elements[child].end))
-            .filter(|&child| self.elements[child].overlay.is_none())
-            .collect()
+        #[cfg(all(target_os = "none", not(feature = "shared-library")))]
+        {
+            unsafe extern "Rust" {
+                #[link_name = "librecalc_ui_children"]
+                fn shared(ui: &Ui, index: usize) -> Vec<usize>;
+            }
+            return unsafe { shared(self, index) };
+        }
+        #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
+        {
+            let inside = |child: usize| (child < self.elements[index].end).then_some(child);
+            core::iter::successors(inside(index + 1), |&child| inside(self.elements[child].end))
+                .filter(|&child| self.elements[child].overlay.is_none())
+                .collect()
+        }
     }
 
     fn measure(&mut self, index: usize) {
-        let children = self.children(index);
-        children.iter().for_each(|&child| self.measure(child));
-        let element = &self.elements[index];
-        let gaps = |count: usize| element.gap * (count as i16 - 1).max(0);
-        let column = matches!(element.kind, Kind::Column);
-        let sizes = children
-            .iter()
-            .map(|&child| turn(self.elements[child].size, column));
-        let widest = sizes.clone().map(|size| size.width).max().unwrap_or(0);
-        let tallest = sizes.clone().map(|size| size.height).max().unwrap_or(0);
-        let size = match element.kind {
-            Kind::Math(ref drawing) => Rect {
-                height: drawing.height,
-                ..Rect::default()
-            },
-            Kind::Text(ref text, font) => text_size(text, font),
-            Kind::Icon(_, size) => Rect {
-                width: size,
-                height: size,
-                ..Rect::default()
-            },
-            Kind::Image(_, width, height) => Rect {
-                width,
-                height,
-                ..Rect::default()
-            },
-            Kind::Grid(columns) => {
-                let rows = children.len().div_ceil(columns as usize);
-                let width = columns * widest + gaps(columns as usize);
-                Rect {
-                    width,
-                    height: rows as i16 * tallest + gaps(rows),
-                    ..Rect::default()
-                }
+        #[cfg(all(target_os = "none", not(feature = "shared-library")))]
+        {
+            unsafe extern "Rust" {
+                #[link_name = "librecalc_ui_measure"]
+                fn shared(ui: &mut Ui, index: usize) -> ();
             }
-            _ if element.scroll => turn(
-                Rect {
-                    height: tallest,
+            return unsafe { shared(self, index) };
+        }
+        #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
+        {
+            let children = self.children(index);
+            children.iter().for_each(|&child| self.measure(child));
+            let element = &self.elements[index];
+            let gaps = |count: usize| element.gap * (count as i16 - 1).max(0);
+            let column = matches!(element.kind, Kind::Column);
+            let sizes = children
+                .iter()
+                .map(|&child| turn(self.elements[child].size, column));
+            let widest = sizes.clone().map(|size| size.width).max().unwrap_or(0);
+            let tallest = sizes.clone().map(|size| size.height).max().unwrap_or(0);
+            let size = match element.kind {
+                Kind::Math(ref drawing) => Rect {
+                    height: drawing.height,
                     ..Rect::default()
                 },
-                column,
-            ),
-            _ => {
-                let width = sizes.map(|size| size.width).sum::<i16>() + gaps(children.len());
-                turn(
+                Kind::Text(ref text, font) => text_size(text, font),
+                Kind::Icon(_, size) => Rect {
+                    width: size,
+                    height: size,
+                    ..Rect::default()
+                },
+                Kind::Image(_, width, height) => Rect {
+                    width,
+                    height,
+                    ..Rect::default()
+                },
+                Kind::Grid(columns) => {
+                    let rows = children.len().div_ceil(columns as usize);
+                    let width = columns * widest + gaps(columns as usize);
                     Rect {
                         width,
+                        height: rows as i16 * tallest + gaps(rows),
+                        ..Rect::default()
+                    }
+                }
+                _ if element.scroll => turn(
+                    Rect {
                         height: tallest,
                         ..Rect::default()
                     },
                     column,
-                )
-            }
-        };
-        let ((x, y), (width, height)) = (element.padding, element.min);
-        self.elements[index].size = Rect {
-            width: (size.width + 2 * x).max(width),
-            height: (size.height + 2 * y).max(height),
-            ..size
-        };
+                ),
+                _ => {
+                    let width = sizes.map(|size| size.width).sum::<i16>() + gaps(children.len());
+                    turn(
+                        Rect {
+                            width,
+                            height: tallest,
+                            ..Rect::default()
+                        },
+                        column,
+                    )
+                }
+            };
+            let ((x, y), (width, height)) = (element.padding, element.min);
+            self.elements[index].size = Rect {
+                width: (size.width + 2 * x).max(width),
+                height: (size.height + 2 * y).max(height),
+                ..size
+            };
+        }
     }
 
     fn arrange(&mut self, index: usize, rect: Rect) {
-        let children = self.children(index);
-        let clip = self.clip;
-        let Element {
-            ref kind,
-            gap,
-            padding: (x, y),
-            align,
-            scroll,
-            background,
-            radius,
-            color,
-            focusable,
-            focused,
-            highlight,
-            ..
-        } = self.elements[index];
-        let mut draw = |rect, color, shape| {
-            self.commands.push(Command {
-                rect,
-                clip,
-                color,
-                shape,
-            })
-        };
-        if let Some(background) = background {
-            draw(rect, background, Shape::Fill { radius, alpha: 255 });
-        }
-        if focused {
-            let inside = highlight.unwrap_or(Rect {
-                width: rect.width,
-                height: rect.height,
-                ..Rect::default()
-            });
-            let target = Rect {
-                x: rect.x + inside.x,
-                y: rect.y + inside.y,
-                ..inside
-            };
-            let key = (self.focus as i32) << 20 | i32::from(inside.x) << 10 | i32::from(inside.y);
-            self.focused = Some((target, radius, clip, key));
-        }
-        match *kind {
-            Kind::Text(ref text, font) => draw(rect, color, Shape::Text(text.clone(), font)),
-            Kind::Icon(icon, size) => draw(
-                Rect {
-                    width: size,
-                    height: size,
-                    ..rect
-                },
-                color,
-                Shape::Icon(icon),
-            ),
-            Kind::Image(data, width, height) => draw(
-                Rect {
-                    width,
-                    height,
-                    ..rect
-                },
-                color,
-                Shape::Image(data, radius),
-            ),
-            Kind::Shapes(_) | Kind::Math(_) => {
-                let (shapes, offset) = match kind {
-                    Kind::Shapes(shapes) => (shapes, 0),
-                    Kind::Math(drawing) => {
-                        (&drawing.shapes, (drawing.caret + 2 - rect.width).max(0))
-                    }
-                    _ => unreachable!(),
-                };
-                let (left, top) = (rect.x.max(clip.x), rect.y.max(clip.y));
-                let clip = Rect {
-                    x: left,
-                    y: top,
-                    width: ((rect.x + rect.width).min(clip.x + clip.width) - left).max(0),
-                    height: ((rect.y + rect.height).min(clip.y + clip.height) - top).max(0),
-                };
-                for shape in shapes {
-                    let rect = Rect {
-                        x: rect.x + shape.rect.x - offset,
-                        y: rect.y + shape.rect.y,
-                        ..shape.rect
-                    };
-                    self.commands.push(Command {
-                        rect,
-                        clip,
-                        ..shape.clone()
-                    });
-                }
+        #[cfg(all(target_os = "none", not(feature = "shared-library")))]
+        {
+            unsafe extern "Rust" {
+                #[link_name = "librecalc_ui_arrange"]
+                fn shared(ui: &mut Ui, index: usize, rect: Rect) -> ();
             }
-            _ => {}
+            return unsafe { shared(self, index, rect) };
         }
-        if let Some(place) = focusable {
-            self.targets[place] = rect;
-        }
-        let content = Rect {
-            x: rect.x + x,
-            y: rect.y + y,
-            width: rect.width - 2 * x,
-            height: rect.height - 2 * y,
-        };
-        let column = matches!(kind, Kind::Column);
-        if let Kind::Grid(columns) = *kind {
-            let width = (content.width - (columns - 1) * gap) / columns;
-            let height = children
-                .iter()
-                .map(|&child| self.elements[child].size.height)
-                .max()
-                .unwrap_or(0);
-            for (cell, child) in (0..).zip(children) {
-                let x = content.x + cell % columns * (width + gap);
-                let y = content.y + cell / columns * (height + gap);
-                self.arrange(
-                    child,
+        #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
+        {
+            let children = self.children(index);
+            let clip = self.clip;
+            let Element {
+                ref kind,
+                gap,
+                padding: (x, y),
+                align,
+                scroll,
+                background,
+                radius,
+                color,
+                focusable,
+                focused,
+                highlight,
+                ..
+            } = self.elements[index];
+            let mut draw = |rect, color, shape| {
+                self.commands.push(Command {
+                    rect,
+                    clip,
+                    color,
+                    shape,
+                })
+            };
+            if let Some(background) = background {
+                draw(rect, background, Shape::Fill { radius, alpha: 255 });
+            }
+            if focused {
+                let inside = highlight.unwrap_or(Rect {
+                    width: rect.width,
+                    height: rect.height,
+                    ..Rect::default()
+                });
+                let target = Rect {
+                    x: rect.x + inside.x,
+                    y: rect.y + inside.y,
+                    ..inside
+                };
+                let key =
+                    (self.focus as i32) << 20 | i32::from(inside.x) << 10 | i32::from(inside.y);
+                self.focused = Some((target, radius, clip, key));
+            }
+            match *kind {
+                Kind::Text(ref text, font) => draw(rect, color, Shape::Text(text.clone(), font)),
+                Kind::Icon(icon, size) => draw(
                     Rect {
-                        x,
-                        y,
+                        width: size,
+                        height: size,
+                        ..rect
+                    },
+                    color,
+                    Shape::Icon(icon),
+                ),
+                Kind::Image(data, width, height) => draw(
+                    Rect {
                         width,
                         height,
+                        ..rect
                     },
-                );
-            }
-            return;
-        }
-
-        let slot = self.scroll;
-        if scroll {
-            self.scroll += 1;
-            if self.scrolls.len() <= slot {
-                self.scrolls.push(Motion::default());
-            }
-            self.clip = content;
-        }
-        let content = turn(content, column);
-        let used = children
-            .iter()
-            .map(|&child| turn(self.elements[child].size, column).width)
-            .sum::<i16>()
-            + gap * (children.len() as i16 - 1).max(0);
-        let shares: i16 = children
-            .iter()
-            .map(|&child| self.elements[child].grow)
-            .sum();
-        let extra = (content.width - used).max(0);
-        let commands = self.commands.len();
-        let outside = if scroll { self.focused.take() } else { None };
-        let mut offset = if scroll {
-            self.scrolls[slot].shown(self.now).x
-        } else {
-            0
-        };
-        loop {
-            let mut x = content.x - offset;
-            for &child in &children {
-                let size = turn(self.elements[child].size, column);
-                let share = self.elements[child].grow;
-                let width = size.width
-                    + if shares > 0 {
-                        (i32::from(extra) * i32::from(share) / i32::from(shares)) as i16
-                    } else {
-                        0
+                    color,
+                    Shape::Image(data, radius),
+                ),
+                Kind::Shapes(_) | Kind::Math(_) => {
+                    let (shapes, offset) = match kind {
+                        Kind::Shapes(shapes) => (shapes, 0),
+                        Kind::Math(drawing) => {
+                            (&drawing.shapes, (drawing.caret + 2 - rect.width).max(0))
+                        }
+                        _ => unreachable!(),
                     };
-                let free = content.height - size.height;
-                let (y, height) = match align {
-                    Align::Start => (content.y, size.height),
-                    Align::Center => (content.y + free / 2, size.height),
-                    Align::End => (content.y + free, size.height),
-                    Align::Stretch => (content.y, content.height),
-                };
-                self.arrange(
-                    child,
-                    turn(
+                    let (left, top) = (rect.x.max(clip.x), rect.y.max(clip.y));
+                    let clip = Rect {
+                        x: left,
+                        y: top,
+                        width: ((rect.x + rect.width).min(clip.x + clip.width) - left).max(0),
+                        height: ((rect.y + rect.height).min(clip.y + clip.height) - top).max(0),
+                    };
+                    for shape in shapes {
+                        let rect = Rect {
+                            x: rect.x + shape.rect.x - offset,
+                            y: rect.y + shape.rect.y,
+                            ..shape.rect
+                        };
+                        self.commands.push(Command {
+                            rect,
+                            clip,
+                            ..shape.clone()
+                        });
+                    }
+                }
+                _ => {}
+            }
+            if let Some(place) = focusable {
+                self.targets[place] = rect;
+            }
+            let content = Rect {
+                x: rect.x + x,
+                y: rect.y + y,
+                width: rect.width - 2 * x,
+                height: rect.height - 2 * y,
+            };
+            let column = matches!(kind, Kind::Column);
+            if let Kind::Grid(columns) = *kind {
+                let width = (content.width - (columns - 1) * gap) / columns;
+                let height = children
+                    .iter()
+                    .map(|&child| self.elements[child].size.height)
+                    .max()
+                    .unwrap_or(0);
+                for (cell, child) in (0..).zip(children) {
+                    let x = content.x + cell % columns * (width + gap);
+                    let y = content.y + cell / columns * (height + gap);
+                    self.arrange(
+                        child,
                         Rect {
                             x,
                             y,
                             width,
                             height,
                         },
-                        column,
-                    ),
-                );
-                x += width + gap;
-            }
-            if !scroll {
+                    );
+                }
                 return;
             }
-            let logical = self.scrolls[slot].to.x;
-            let mut wanted = logical;
-            if let Some((target, ..)) = self.focused {
-                let target = turn(target, column);
-                let x = target.x + offset - logical;
-                let (start, end) = (x - content.x, x + target.width - content.x - content.width);
-                wanted += if start < 0 {
-                    start
-                } else {
-                    end.clamp(0, start)
+
+            let slot = self.scroll;
+            if scroll {
+                self.scroll += 1;
+                if self.scrolls.len() <= slot {
+                    self.scrolls.push(Motion::default());
+                }
+                self.clip = content;
+            }
+            let content = turn(content, column);
+            let used = children
+                .iter()
+                .map(|&child| turn(self.elements[child].size, column).width)
+                .sum::<i16>()
+                + gap * (children.len() as i16 - 1).max(0);
+            let shares: i16 = children
+                .iter()
+                .map(|&child| self.elements[child].grow)
+                .sum();
+            let extra = (content.width - used).max(0);
+            let commands = self.commands.len();
+            let outside = if scroll { self.focused.take() } else { None };
+            let mut offset = if scroll {
+                self.scrolls[slot].shown(self.now).x
+            } else {
+                0
+            };
+            loop {
+                let mut x = content.x - offset;
+                for &child in &children {
+                    let size = turn(self.elements[child].size, column);
+                    let share = self.elements[child].grow;
+                    let width = size.width
+                        + if shares > 0 {
+                            (i32::from(extra) * i32::from(share) / i32::from(shares)) as i16
+                        } else {
+                            0
+                        };
+                    let free = content.height - size.height;
+                    let (y, height) = match align {
+                        Align::Start => (content.y, size.height),
+                        Align::Center => (content.y + free / 2, size.height),
+                        Align::End => (content.y + free, size.height),
+                        Align::Stretch => (content.y, content.height),
+                    };
+                    self.arrange(
+                        child,
+                        turn(
+                            Rect {
+                                x,
+                                y,
+                                width,
+                                height,
+                            },
+                            column,
+                        ),
+                    );
+                    x += width + gap;
+                }
+                if !scroll {
+                    return;
+                }
+                let logical = self.scrolls[slot].to.x;
+                let mut wanted = logical;
+                if let Some((target, ..)) = self.focused {
+                    let target = turn(target, column);
+                    let x = target.x + offset - logical;
+                    let (start, end) =
+                        (x - content.x, x + target.width - content.x - content.width);
+                    wanted += if start < 0 {
+                        start
+                    } else {
+                        end.clamp(0, start)
+                    };
+                }
+                let wanted = wanted.clamp(0, (used - content.width).max(0));
+                let shown = self.scrolls[slot].value(wanted, self.now, 220, &mut self.animating);
+                if shown == offset {
+                    break;
+                }
+                offset = shown;
+                self.commands.truncate(commands);
+                self.focused = None;
+                self.scroll = slot + 1;
+            }
+            (self.clip, self.focused) = (clip, self.focused.or(outside));
+            if used > content.width {
+                let outer = turn(rect, column);
+                let length =
+                    (i32::from(content.width) * i32::from(content.width) / i32::from(used)) as i16;
+                let start = content.x
+                    + (i32::from(offset) * i32::from(content.width) / i32::from(used)) as i16;
+                let bar = Rect {
+                    x: start,
+                    y: outer.y + outer.height - 3,
+                    width: length,
+                    height: 2,
                 };
+                let shape = Shape::Fill {
+                    radius: 1,
+                    alpha: 255,
+                };
+                self.commands.push(Command {
+                    rect: turn(bar, column),
+                    clip,
+                    color: NEUTRAL_600,
+                    shape,
+                });
             }
-            let wanted = wanted.clamp(0, (used - content.width).max(0));
-            let shown = self.scrolls[slot].value(wanted, self.now, 220, &mut self.animating);
-            if shown == offset {
-                break;
-            }
-            offset = shown;
-            self.commands.truncate(commands);
-            self.focused = None;
-            self.scroll = slot + 1;
-        }
-        (self.clip, self.focused) = (clip, self.focused.or(outside));
-        if used > content.width {
-            let outer = turn(rect, column);
-            let length =
-                (i32::from(content.width) * i32::from(content.width) / i32::from(used)) as i16;
-            let start =
-                content.x + (i32::from(offset) * i32::from(content.width) / i32::from(used)) as i16;
-            let bar = Rect {
-                x: start,
-                y: outer.y + outer.height - 3,
-                width: length,
-                height: 2,
-            };
-            let shape = Shape::Fill {
-                radius: 1,
-                alpha: 255,
-            };
-            self.commands.push(Command {
-                rect: turn(bar, column),
-                clip,
-                color: NEUTRAL_600,
-                shape,
-            });
         }
     }
 }
@@ -1109,4 +1144,26 @@ fn navigate(focus: usize, targets: &[Rect], keys: u64) -> usize {
         .map(|(_, index)| index)
         .or((dx != 0 && next < targets.len()).then_some(next))
         .unwrap_or(focus)
+}
+
+#[cfg(all(target_os = "none", feature = "shared-library"))]
+mod shared_exports {
+    use super::Ui;
+    use alloc::vec::Vec;
+    use n0120_hardware::Rect;
+
+    #[unsafe(export_name = "librecalc_ui_children")]
+    pub extern "Rust" fn children(ui: &Ui, index: usize) -> Vec<usize> {
+        ui.children(index)
+    }
+
+    #[unsafe(export_name = "librecalc_ui_measure")]
+    pub extern "Rust" fn measure(ui: &mut Ui, index: usize) {
+        ui.measure(index);
+    }
+
+    #[unsafe(export_name = "librecalc_ui_arrange")]
+    pub extern "Rust" fn arrange(ui: &mut Ui, index: usize, rect: Rect) {
+        ui.arrange(index, rect);
+    }
 }
