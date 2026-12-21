@@ -69,13 +69,23 @@ struct Contributor {
 const CONTRIBUTORS: &[Contributor] = &[
     Contributor {
         github: "@andr3i1010",
+        role: "Lead Dev",
+        avatar: include_bytes!("img/andr3i1010.p5"),
+    },
+    Contributor {
+        github: "@Bjarnos",
+        role: "Lead Dev",
+        avatar: include_bytes!("img/bjarnos.p5"),
+    },
+    Contributor {
+        github: "@404BugX",
         role: "Dev",
-        avatar: include_bytes!("img/andr3i1010.rgb565"),
+        avatar: include_bytes!("img/404bugx.p5"),
     },
     Contributor {
         github: "@InformatiquePro",
         role: "Dev",
-        avatar: include_bytes!("img/ipro.rgb565"),
+        avatar: include_bytes!("img/ipro.p5"),
     },
 ];
 
@@ -374,6 +384,7 @@ fn main() -> u32 {
                             .padding(10, 8)
                             .gap(10)
                             .align(Align::Center)
+                            .focusable()
                             .show(|ui| {
                                 ui.image(contrib.avatar, 32, 32).radius(16);
                                 ui.column().grow(1).gap(2).show(|ui| {

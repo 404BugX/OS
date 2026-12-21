@@ -25,11 +25,13 @@ branch="$(git branch --show-current)"
 git fetch --tags origin
 git pull --ff-only origin "$branch"
 
+python3 tools/update_avatars.py
+
 sed -i -E '/^\[workspace\.package\]/,/^\[/ s/^version = ".*"/version = "'"$version"'"/' Cargo.toml
 grep -q "^version = \"$version\"" Cargo.toml || { echo "failed to set version in Cargo.toml" >&2; exit 1; }
 cargo metadata --format-version 1 >/dev/null
 
-git add Cargo.toml Cargo.lock
+git add Cargo.toml Cargo.lock apps/settings/src/img
 git commit -m "Release $tag"
 git push origin "$branch"
 git tag "$tag"

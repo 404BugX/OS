@@ -293,17 +293,41 @@ library! {
                 }
                 Shape::Image(data, radius) => {
                     let w = usize::from(rect.width.max(0) as u16);
+                    let palette = data.starts_with(b"LC5\0").then(|| &data[4..68]);
+                    let pixels = &data[if palette.is_some() { 68 } else { 0 }..];
                     for y in rect.y.max(top)..(rect.y + rect.height).min(bottom) {
                         let row = usize::from((y - rect.y) as u16);
                         for x in rect.x..rect.x + rect.width {
                             let col = usize::from((x - rect.x) as u16);
-                            let idx = (row * w + col) * 2;
-                            if idx + 1 < data.len() {
-                                let pixel = u16::from_le_bytes([data[idx], data[idx + 1]]);
-                                let (px, py) = (i32::from(x), i32::from(y));
-                                let cover = coverage(rect, radius, px, py);
-                                canvas.blend(px, py, pixel, 255 * cover / 16);
-                            }
+                            let pixel = match palette {
+                                Some(palette) => {
+                                    let bit = (row * w + col) * 5;
+                                    let (byte, shift) = (bit >> 3, bit & 7);
+                                    let low = u16::from(*pixels.get(byte).unwrap_or(&0)) >> shift;
+                                    let index = if shift <= 3 {
+                                        low & 31
+                                    } else {
+                                        match pixels.get(byte + 1) {
+                                            Some(&next) => (low | u16::from(next) << (8 - shift)) & 31,
+                                            None => break,
+                                        }
+                                    } as usize * 2;
+                                    if index + 1 >= palette.len() {
+                                        continue;
+                                    }
+                                    u16::from_le_bytes([palette[index], palette[index + 1]])
+                                }
+                                None => {
+                                    let idx = (row * w + col) * 2;
+                                    if idx + 1 >= pixels.len() {
+                                        continue;
+                                    }
+                                    u16::from_le_bytes([pixels[idx], pixels[idx + 1]])
+                                }
+                            };
+                            let (px, py) = (i32::from(x), i32::from(y));
+                            let cover = coverage(rect, radius, px, py);
+                            canvas.blend(px, py, pixel, 255 * cover / 16);
                         }
                     }
                 }
