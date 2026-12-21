@@ -49,6 +49,16 @@ fn rasterize(path: &str, size: f32, characters: impl Iterator<Item = char>) -> S
     let first = *characters.peek().unwrap();
     let (mut glyphs, mut bits) = (String::new(), Vec::new());
     for character in characters {
+        // DEL and the C1 controls are not drawn, so they keep their slot with no bits.
+        if (0x7F..=0x9F).contains(&(character as u32)) {
+            write!(
+                glyphs,
+                "Glyph {{ width: 0, height: 0, left: 0, top: 0, advance: 0, start: {} }}, ",
+                bits.len()
+            )
+            .unwrap();
+            continue;
+        }
         let (metrics, coverage) = font.rasterize(character, size);
         let top = line.ascent.round() as i32 - metrics.ymin - metrics.height as i32;
         write!(

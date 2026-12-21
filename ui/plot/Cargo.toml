@@ -6,6 +6,9 @@ edition.workspace = true
 license.workspace = true
 publish = false
 
+[features]
+shared-library = []
+
 [lib]
 test = false
 bench = false
@@ -15,3 +18,4 @@ n0120-hardware.workspace = true
 graphite-ui.workspace = true
 libm = "0.2"
 librecalc-numeric.workspace = true
+librecalc-shared.workspace = true

@@ -517,6 +517,7 @@ dependencies = [
  "graphite-ui",
  "libm",
  "librecalc-numeric",
+ "librecalc-shared",
  "n0120-hardware",
 ]
 
@@ -527,6 +528,7 @@ dependencies = [
  "fontdue",
  "librecalc-abi",
  "librecalc-i18n",
+ "librecalc-shared",
  "n0120-hardware",
 ]
 
@@ -534,6 +536,7 @@ dependencies = [
 name = "graphite-ui-library"
 version = "0.1.0"
 dependencies = [
+ "graphite-plot",
  "graphite-ui",
  "librecalc-abi",
  "librecalc-eigenmath",
@@ -815,6 +818,7 @@ name = "librecalc-numeric"
 version = "0.1.0"
 dependencies = [
  "libm",
+ "librecalc-shared",
 ]
 
 [[package]]
@@ -874,6 +878,15 @@ dependencies = [
  "librecalc-abi",
  "librecalc-i18n",
  "n0120-hardware",
+]
+
+[[package]]
+name = "librecalc-shared"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]

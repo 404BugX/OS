@@ -267,7 +267,7 @@ pub fn fit(model: Model, points: &[(f64, f64)]) -> Result<Fit, Error> {
         return Err(Error::YPositive);
     }
     let mut distinct: Vec<f64> = points.iter().map(|p| p.0).collect();
-    distinct.sort_by(f64::total_cmp);
+    librecalc_numeric::sort_f64(&mut distinct);
     distinct.dedup();
     if distinct.len() <= model.degree() {
         return Err(Error::NotEnough);

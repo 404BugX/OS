@@ -3,6 +3,7 @@
 //! store key `var/<name>`. COPY is SHIFT + x,n,t and PASTE is SHIFT + toolbox, in every app.
 
 use alloc::{string::String, vec, vec::Vec};
+use librecalc_shared::shared;
 use n0120_hardware::keyboard::Key;
 
 const PREFIX: &str = "var/";
@@ -23,12 +24,14 @@ fn read(read: impl Fn(&mut [u8]) -> Result<u32, librecalc_abi::Error>) -> Option
     String::from_utf8(buffer).ok()
 }
 
+#[shared("librecalc_var_get")]
 pub fn variable(name: &str) -> Option<String> {
     let value = librecalc_abi::store_get(alloc::format!("{PREFIX}{name}").as_bytes()).ok()?;
     String::from_utf8(value.into()).ok()
 }
 
 /// Stores `value` in the variable `name`, for every app.
+#[shared("librecalc_var_set")]
 pub fn set_variable(name: &str, value: &str) {
     let _ = librecalc_abi::store_set(
         alloc::format!("{PREFIX}{name}").as_bytes(),
@@ -36,10 +39,12 @@ pub fn set_variable(name: &str, value: &str) {
     );
 }
 
+#[shared("librecalc_var_del")]
 pub fn delete_variable(name: &str) {
     let _ = librecalc_abi::store_del(alloc::format!("{PREFIX}{name}").as_bytes());
 }
 
+#[shared("librecalc_vars")]
 pub fn variables() -> Vec<(String, String)> {
     let mut names: Vec<String> = (0..)
         .map_while(|index| librecalc_abi::store_keys(PREFIX.as_bytes(), index).ok())
@@ -62,6 +67,7 @@ pub fn variables() -> Vec<(String, String)> {
         .collect()
 }
 
+#[shared("librecalc_copy")]
 pub fn copy(text: &str) {
     let mut end = text.len().min(librecalc_abi::CLIPBOARD_SIZE);
     while !text.is_char_boundary(end) {
@@ -70,19 +76,23 @@ pub fn copy(text: &str) {
     let _ = librecalc_abi::clipboard_write(&text.as_bytes()[..end]);
 }
 
+#[shared("librecalc_paste")]
 pub fn paste() -> Option<String> {
     read(librecalc_abi::clipboard_read).filter(|text| !text.is_empty())
 }
 
 impl crate::Ui {
+    #[shared("librecalc_take_cut", crate::Ui)]
     pub fn take_cut(&mut self) -> bool {
         self.held(Key::ShiftOn) && self.take(Key::XNT)
     }
 
+    #[shared("librecalc_take_copy", crate::Ui)]
     pub fn take_copy(&mut self) -> bool {
         self.held(Key::ShiftOn) && self.take(Key::Var)
     }
 
+    #[shared("librecalc_take_paste", crate::Ui)]
     pub fn take_paste(&mut self) -> Option<String> {
         (self.held(Key::ShiftOn) && self.take(Key::Toolbox))
             .then(paste)

@@ -15014,7 +15014,7 @@ factor_bignum(uint32_t *N, struct atom *M)
 
 #define NPRIME 4792
 
-const int primetab[NPRIME] = {
+const unsigned short primetab[NPRIME] = {
 2,3,5,7,11,13,17,19,
 23,29,31,37,41,43,47,53,
 59,61,67,71,73,79,83,89,

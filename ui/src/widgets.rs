@@ -2,6 +2,7 @@
 
 use crate::{Align, Font, Icon, Response, Theme, Ui, text_size};
 use alloc::string::String;
+use librecalc_shared::shared;
 use n0120_hardware::keyboard::{InputMode, Key};
 
 pub(crate) struct MathInput {
@@ -35,6 +36,7 @@ impl Response {
 }
 
 impl Ui {
+    #[shared("librecalc_ui_status_bar", Ui)]
     pub fn status_bar(&mut self, title: &str) {
         let raw_time = librecalc_abi::get_time().unwrap_or(0);
         let hours = (raw_time >> 16) & 0xFF;
@@ -178,6 +180,7 @@ impl Ui {
             });
     }
 
+    #[shared("librecalc_ui_button", Ui)]
     pub fn button(&mut self, label: &str) -> Response {
         self.item(|ui| {
             ui.spacer();
@@ -186,6 +189,7 @@ impl Ui {
         })
     }
 
+    #[shared("librecalc_ui_list_row", Ui)]
     pub fn list_row(&mut self, icon: Icon, label: &str, value: &str) -> Response {
         let secondary = self.theme.secondary;
         self.item(|ui| {
@@ -295,6 +299,7 @@ impl Ui {
     }
 
     /// Calculation's structured editor, with cursor state retained for the focused field.
+    #[shared("librecalc_ui_math_field", Ui)]
     pub fn math_field(&mut self, label: &str, placeholder: &str, value: &str) -> Change<String> {
         let field = self.focusables;
         if field != self.focus {

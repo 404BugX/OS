@@ -324,7 +324,7 @@ pub fn solutions(f: &mut dyn FnMut(f64) -> f64, a: f64, b: f64, limit: usize) ->
         .map(|i| libm::fabs(f(a + step * i as f64)))
         .filter(|v| v.is_finite())
         .collect();
-    sizes.sort_by(f64::total_cmp);
+    librecalc_numeric::sort_f64(&mut sizes);
     let typical = sizes.get(sizes.len() / 2).copied().unwrap_or(1.0);
     let tolerance = 1e-9 * (1.0 + typical);
     for (x, y) in solve::extrema(&mut |x| libm::fabs(f(x)), a, b, SAMPLES, false, limit) {
@@ -335,7 +335,7 @@ pub fn solutions(f: &mut dyn FnMut(f64) -> f64, a: f64, b: f64, limit: usize) ->
             found.push(x);
         }
     }
-    found.sort_by(f64::total_cmp);
+    librecalc_numeric::sort_f64(&mut found);
     found
         .into_iter()
         .map(|x| {

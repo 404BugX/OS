@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use alloc::{vec, vec::Vec};
+use librecalc_shared::shared;
 
+#[shared("librecalc_solve_roots")]
 pub fn roots(
     f: &mut dyn FnMut(f64) -> f64,
     a: f64,
@@ -59,6 +61,7 @@ pub fn roots(
     found
 }
 
+#[shared("librecalc_solve_bisect")]
 pub fn bisect(f: &mut dyn FnMut(f64) -> f64, mut a: f64, mut b: f64, mut fa: f64) -> f64 {
     for _ in 0..200 {
         // Splitting at 0 first finds a root there exactly, not at 1E-61.
@@ -83,6 +86,7 @@ pub fn bisect(f: &mut dyn FnMut(f64) -> f64, mut a: f64, mut b: f64, mut fa: f64
     0.5 * (a + b)
 }
 
+#[shared("librecalc_solve_extrema")]
 pub fn extrema(
     f: &mut dyn FnMut(f64) -> f64,
     a: f64,
@@ -114,6 +118,7 @@ pub fn extrema(
     found
 }
 
+#[shared("librecalc_solve_golden")]
 pub fn golden(f: &mut dyn FnMut(f64) -> f64, mut a: f64, mut b: f64) -> f64 {
     const R: f64 = 0.618_033_988_749_894_8;
     // A flat minimum (1 + x² is 1 within 1E-8 of 0) ends anywhere; prefer 0 when it is as low.
@@ -140,6 +145,7 @@ pub fn golden(f: &mut dyn FnMut(f64) -> f64, mut a: f64, mut b: f64) -> f64 {
 
 const MAX_DEPTH: u32 = 40;
 
+#[shared("librecalc_solve_integral")]
 pub fn integral(f: &mut dyn FnMut(f64) -> f64, a: f64, b: f64) -> f64 {
     if a == b {
         return 0.0;
@@ -226,6 +232,7 @@ fn simpson(
     )
 }
 
+#[shared("librecalc_solve_derivative")]
 pub fn derivative(f: &mut dyn FnMut(f64) -> f64, x: f64) -> f64 {
     let h = 1e-5 * (1.0 + libm::fabs(x));
     (f(x + h) - f(x - h)) / (2.0 * h)
@@ -233,6 +240,7 @@ pub fn derivative(f: &mut dyn FnMut(f64) -> f64, x: f64) -> f64 {
 
 /// Solves `matrix` · x = `rhs` (`matrix` is n rows of n numbers) by Gaussian elimination with
 /// partial pivoting. None if it is singular.
+#[shared("librecalc_solve_linear_system")]
 pub fn linear_system(matrix: &[Vec<f64>], rhs: &[f64]) -> Option<Vec<f64>> {
     let n = rhs.len();
     if matrix.len() != n || matrix.iter().any(|row| row.len() != n) {
@@ -272,6 +280,7 @@ pub fn linear_system(matrix: &[Vec<f64>], rhs: &[f64]) -> Option<Vec<f64>> {
 
 /// The real roots of the polynomial with these `coefficients` (constant first), sorted. Exact
 /// formulas up to degree 2, then the roots between the roots of the derivative.
+#[shared("librecalc_solve_polynomial_roots")]
 pub fn polynomial_roots(coefficients: &[f64]) -> Vec<f64> {
     let mut c: Vec<f64> = coefficients.to_vec();
     while c.last() == Some(&0.0) {
@@ -371,7 +380,10 @@ mod tests {
         ));
         assert!(close(derivative(&mut |x| x * x * x, 2.0), 12.0));
         let pi = core::f64::consts::PI;
-        assert!(close(integral(&mut |x: f64| x.sin().abs(), 0.0, 4.0 * pi), 8.0));
+        assert!(close(
+            integral(&mut |x: f64| x.sin().abs(), 0.0, 4.0 * pi),
+            8.0
+        ));
         let mut sin2 = |x: f64| x.sin() * x.sin();
         assert!(close(integral(&mut sin2, 0.0, 100.0 * pi), 50.0 * pi));
         let mut evaluations = 0;

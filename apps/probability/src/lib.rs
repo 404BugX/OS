@@ -94,7 +94,7 @@ fn view(d: &Distribution) -> Window {
         .map(|x| d.density(if d.law.discrete() { libm::round(x) } else { x }))
         .filter(|y| y.is_finite())
         .collect();
-    heights.sort_by(f64::total_cmp);
+    librecalc_numeric::sort_f64(&mut heights);
     // Densities that go to infinity (χ² with k < 2) are cut, so the rest still shows.
     let top = heights.last().copied().unwrap_or(1.0);
     let usual = heights.get(heights.len() * 9 / 10).copied().unwrap_or(top);

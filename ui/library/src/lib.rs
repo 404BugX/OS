@@ -3,6 +3,7 @@
 #![no_std]
 
 pub use graphite_ui::*;
+extern crate graphite_plot;
 extern crate librecalc_eigenmath;
 extern crate librecalc_i18n;
 extern crate librecalc_numeric;

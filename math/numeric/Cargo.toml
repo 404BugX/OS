@@ -14,3 +14,4 @@ shared-library = []
 
 [dependencies]
 libm = "0.2"
+librecalc-shared.workspace = true

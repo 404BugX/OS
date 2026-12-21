@@ -25,6 +25,7 @@ members = [
     "ui",
     "ui/library",
     "ui/plot",
+    "ui/shared",
 ]
 resolver = "3"
 
@@ -42,6 +43,7 @@ embedded-sprites-macro = "=0.1.0"
 graphite-ui = { path = "ui" }
 graphite-plot = { path = "ui/plot" }
 librecalc-numeric = { path = "math/numeric" }
+librecalc-shared = { path = "ui/shared" }
 n0120-hardware = { path = "hardware" }
 librecalc-i18n = { path = "languages" }
 librecalc-abi = { path = "kernel/abi" }

@@ -15,6 +15,7 @@ bench = false
 n0120-hardware.workspace = true
 librecalc-i18n.workspace = true
 librecalc-abi.workspace = true
+librecalc-shared.workspace = true
 
 # These run on the host at build time, turning assets/ into bitmaps.
 [build-dependencies]

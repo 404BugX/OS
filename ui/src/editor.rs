@@ -4,6 +4,7 @@ use crate::{Command, Font, Shape, Ui, text_size};
 use alloc::{string::String, vec, vec::Vec};
 use core::iter::Peekable;
 use core::ops::Range;
+use librecalc_shared::shared;
 use n0120_hardware::Rect;
 use n0120_hardware::keyboard::Key;
 
@@ -179,6 +180,7 @@ fn operand_start(row: &[Item], pos: usize) -> usize {
 
 impl Editor {
     /// Leaves vertical keys to the surrounding UI when the expression has no destination.
+    #[shared("librecalc_editor_keys", Editor)]
     pub fn keys(&mut self, ui: &mut Ui) -> bool {
         let shift = ui.held(Key::ShiftOn);
         if ui.take_copy() {
@@ -301,12 +303,14 @@ impl Editor {
         }
     }
 
+    #[shared("librecalc_editor_text", Editor)]
     pub fn text(&self) -> String {
         let mut out = String::new();
         write(&self.root, &mut out);
         out
     }
 
+    #[shared("librecalc_editor_before", Editor)]
     pub fn before(&mut self) -> Option<char> {
         let pos = self.pos.checked_sub(1)?;
         match at(&mut self.root, &self.path)[pos] {
@@ -333,6 +337,7 @@ impl Editor {
     }
 
     /// Inserts an empty `kind` and puts the cursor in its box `slot`.
+    #[shared("librecalc_editor_node", Editor)]
     pub fn node(&mut self, kind: Kind, slot: usize) {
         if self.path.len() >= MAX_DEPTH {
             return;
@@ -348,6 +353,7 @@ impl Editor {
     }
 
     /// Types `text` at the cursor, unless the expression would get longer than 160 characters.
+    #[shared("librecalc_editor_type_str", Editor)]
     pub fn type_str(&mut self, text: &str) {
         self.delete_selection();
         if self.text().len() + text.len() > 160 {
@@ -402,6 +408,7 @@ impl Editor {
         }
     }
 
+    #[shared("librecalc_editor_paste", Editor)]
     pub fn paste(&mut self, text: &str) {
         self.delete_selection();
         if self.text().len() + text.len() > 160 {
@@ -427,6 +434,7 @@ impl Editor {
         self.pos += count;
     }
 
+    #[shared("librecalc_editor_horizontal", Editor)]
     pub fn horizontal(&mut self, right: bool) {
         let pos = if right {
             self.pos
@@ -456,12 +464,14 @@ impl Editor {
         }
     }
 
+    #[shared("librecalc_editor_home", Editor)]
     pub fn home(&mut self, end: bool) {
         self.path.clear();
         self.pos = if end { self.root.len() } else { 0 };
     }
 
     /// Up or down inside the expression; false when there is nowhere to go.
+    #[shared("librecalc_editor_vertical", Editor)]
     pub fn vertical(&mut self, up: bool) -> bool {
         for depth in (0..self.path.len()).rev() {
             let (item, slot) = self.path[depth];
@@ -495,6 +505,7 @@ impl Editor {
         }
     }
 
+    #[shared("librecalc_editor_backspace", Editor)]
     pub fn backspace(&mut self) {
         if self.delete_selection() {
             return;
@@ -568,6 +579,7 @@ fn write(row: &[Item], out: &mut String) {
 }
 
 /// Reads the math library's and Eigenmath's text (`1/2·√3`, `x^(2)`, `root(3,x)`...) into a row.
+#[shared("librecalc_editor_parse")]
 pub fn parse(text: &str) -> Row {
     fn group(chars: &mut impl Iterator<Item = char>) -> Row {
         let mut items = core::iter::from_fn(|| match chars.find(|&c| c != ' ')? {
@@ -695,6 +707,7 @@ pub struct Drawing {
     pub caret: i16,
 }
 
+#[shared("librecalc_editor_draw")]
 pub fn draw(row: &[Item], cursor: Option<(&[(usize, usize)], usize)>, style: &Style) -> Drawing {
     draw_selected(row, cursor, style, None)
 }
@@ -721,6 +734,7 @@ fn draw_selected(
 
 /// The lines `row` breaks into to fit `width`: between its items, after an operator or comma, or
 /// before ≈, when one fits.
+#[shared("librecalc_editor_wrap")]
 pub fn wrap(row: &[Item], width: i16, style: &Style) -> Vec<Range<usize>> {
     let stops = lay(row, Font::Body, None, style, false, None, 0).stops;
     let mut lines = Vec::new();

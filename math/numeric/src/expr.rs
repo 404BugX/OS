@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use alloc::{string::String, vec::Vec};
+use librecalc_shared::shared;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Angle {
@@ -167,6 +168,7 @@ impl Expr {
         self.eval_with(variables, &mut |_, _| f64::NAN)
     }
 
+    #[shared("librecalc_expr_eval", Expr)]
     pub fn eval_with(&self, variables: &[f64], call: &mut dyn FnMut(usize, &[f64]) -> f64) -> f64 {
         let mut stack = [0.0f64; STACK];
         let mut top = 0;
@@ -347,6 +349,7 @@ pub fn value_of(text: &str) -> Option<f64> {
 
 /// Parses `text`. Multiplication may be implicit (`2x`, `3(x+1)`, `xsin(x)`, `2π`); `-x^2` is
 /// `-(x^2)`; `^` groups from the right; `E` after a number is its exponent (`3E-2`).
+#[shared("librecalc_expr_parse")]
 pub fn parse(text: &str, names: &Names, angle: Angle) -> Result<Expr, Error> {
     let chars: Vec<char> = text.chars().filter(|c| !c.is_whitespace()).collect();
     if chars.is_empty() {

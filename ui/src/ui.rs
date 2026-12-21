@@ -3,6 +3,7 @@ use crate::{Command, Font, Icon, Shape, color::*, draw, editor, key_text, text_s
 use alloc::{string::String, vec::Vec};
 use librecalc_abi::{Error, setting};
 use librecalc_i18n::Lang;
+use librecalc_shared::shared;
 use n0120_hardware::{
     Rect,
     keyboard::{InputMode, Key},
@@ -157,6 +158,7 @@ struct Motion {
 }
 
 impl Motion {
+    #[shared("librecalc_motion_shown", Motion)]
     fn shown(&self, now: u64) -> Rect {
         let left = 1.0 - ((now - self.start) as f32 / self.duration as f32).min(1.0);
         let left = left * left * left * left;
@@ -165,6 +167,7 @@ impl Motion {
         })
     }
 
+    #[shared("librecalc_motion_at", Motion)]
     fn at(
         &mut self,
         key: i32,
@@ -369,6 +372,10 @@ pub fn run(mut app: impl FnMut(&mut Ui)) -> u32 {
             Some(from) => {
                 slide(&ui.commands, from);
                 ui.held = librecalc_abi::wait_event(ui.held, 0).unwrap_or(ui.held);
+                if ui.held & (0b1111 | 1 << Key::Backspace as u8) != 0 {
+                    // A key still down from the old screen is not a new press: give it a fresh repeat delay.
+                    ui.repeat = (librecalc_abi::uptime().unwrap_or(0) + 400_000, 0);
+                }
             }
             None => {
                 if core::mem::take(&mut ui.stale) {
@@ -415,6 +422,7 @@ pub fn next_keys(held: &mut u64, repeat: &mut (u64, u32), animating: bool, repai
 }
 
 #[inline(never)]
+#[shared("librecalc_ui_render")]
 fn render(commands: &[Command], previous: &[Command]) {
     fn strip(commands: &[Command], top: i16) -> impl Iterator<Item = &Command> {
         commands.iter().filter(move |command| {
@@ -441,6 +449,7 @@ fn render(commands: &[Command], previous: &[Command]) {
 
 /// Slides the screen in from `from`, drawing the part that is in view again for every frame.
 #[inline(never)]
+#[shared("librecalc_ui_slide")]
 fn slide(commands: &[Command], from: i16) {
     let mut pixels = [0; 320 * ROWS as usize];
     let to = Rect {
@@ -510,6 +519,7 @@ impl Ui {
         self.push(Kind::Shapes(shapes)).width(width).height(height)
     }
 
+    #[shared("librecalc_ui_math_editor", Ui)]
     pub fn math_editor(
         &mut self,
         label: &str,
@@ -574,6 +584,7 @@ impl Ui {
         pressed
     }
 
+    #[shared("librecalc_ui_typed", Ui)]
     pub fn typed(&mut self, mode: InputMode) -> Option<&'static str> {
         let shift = Key::ShiftOn.is_pressed(self.held);
         let alpha = Key::AlphaOn.is_pressed(self.held) || Key::AlphaLock.is_pressed(self.held);
@@ -769,6 +780,7 @@ fn turn(rect: Rect, column: bool) -> Rect {
 }
 
 impl Ui {
+    #[shared("librecalc_ui_children", Ui)]
     fn children(&self, index: usize) -> Vec<usize> {
         let inside = |child: usize| (child < self.elements[index].end).then_some(child);
         core::iter::successors(inside(index + 1), |&child| inside(self.elements[child].end))
@@ -776,6 +788,7 @@ impl Ui {
             .collect()
     }
 
+    #[shared("librecalc_ui_measure", Ui)]
     fn measure(&mut self, index: usize) {
         let children = self.children(index);
         children.iter().for_each(|&child| self.measure(child));
@@ -839,6 +852,7 @@ impl Ui {
         };
     }
 
+    #[shared("librecalc_ui_arrange", Ui)]
     fn arrange(&mut self, index: usize, rect: Rect) {
         let children = self.children(index);
         let clip = self.clip;
