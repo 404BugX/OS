@@ -165,6 +165,11 @@ fn tile_panel(
     let (secondary, mut action, mut back) = (ui.theme.secondary, None, false);
     let movable = !identity.is_empty();
     let can_hide = movable && identity != "apps.settings";
+    let above = usize::from(can_hide) + usize::from(has_hidden);
+    // Up and Down step through the single-column rows: the two half-width move cells would
+    // otherwise be skipped by the geometric focus search.
+    let (mut down, mut up) = (false, false);
+    let mut rel = None;
     ui.overlay(Align::End)
         .width(260)
         .background(surface)
@@ -172,19 +177,33 @@ fn tile_panel(
         .padding(14, 12)
         .gap(8)
         .show(|ui| {
+            down = movable && ui.take(Key::Down);
+            up = movable && ui.take(Key::Up);
             ui.theme.surface = track;
             ui.text(title).font(Font::SmallStrong).color(secondary);
             ui.column().gap(8).show(|ui| {
-                if can_hide && tool_item(ui, lang.t("home.hide_app")).clicked {
-                    action = Some(ToolAction::Hide);
+                if can_hide {
+                    let row = tool_item(ui, lang.t("home.hide_app"));
+                    if row.focused {
+                        rel = Some(0);
+                    }
+                    if row.clicked {
+                        action = Some(ToolAction::Hide);
+                    }
                 }
-                if has_hidden && tool_item(ui, lang.t("home.hidden_apps")).clicked {
-                    action = Some(ToolAction::Hidden);
+                if has_hidden {
+                    let row = tool_item(ui, lang.t("home.hidden_apps"));
+                    if row.focused {
+                        rel = Some(1);
+                    }
+                    if row.clicked {
+                        action = Some(ToolAction::Hidden);
+                    }
                 }
                 if movable {
                     ui.row().gap(8).show(|ui| {
-                        let cell = |ui: &mut Ui, label: &str| {
-                            let clicked = ui
+                        let mut cell = |ui: &mut Ui, label: &str, index: usize| {
+                            let row = ui
                                 .row()
                                 .focusable()
                                 .background(track)
@@ -197,24 +216,55 @@ fn tile_panel(
                                     ui.spacer();
                                     ui.text(label);
                                     ui.spacer();
-                                })
-                                .clicked;
-                            clicked
+                                });
+                            if row.focused {
+                                rel = Some(index);
+                            }
+                            row.clicked
                         };
-                        if cell(ui, lang.t("home.move_left")) {
+                        if cell(ui, lang.t("home.move_left"), above) {
                             action = Some(ToolAction::MoveLeft);
                         }
-                        if cell(ui, lang.t("home.move_right")) {
+                        if cell(ui, lang.t("home.move_right"), above + 1) {
                             action = Some(ToolAction::MoveRight);
                         }
                     });
                 }
-                if tool_item(ui, lang.t("settings.power_off")).clicked {
+                let row = tool_item(ui, lang.t("settings.power_off"));
+                if row.focused {
+                    rel = Some(above + 2);
+                }
+                if row.clicked {
                     action = Some(ToolAction::Off);
                 }
             });
             back = ui.take(Key::Back);
         });
+    if let Some(rel) = rel {
+        let next = if down {
+            if rel < above {
+                Some(above)
+            } else if rel < above + 2 {
+                Some(above + 2)
+            } else {
+                None
+            }
+        } else if up {
+            if rel == above + 2 {
+                Some(above)
+            } else if rel >= above && rel < above + 2 && above > 0 {
+                Some(above - 1)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        if let Some(target) = next {
+            let base = ui.focus - rel;
+            ui.set_focus(base + target);
+        }
+    }
     (back, action)
 }
 
