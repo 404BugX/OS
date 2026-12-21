@@ -143,6 +143,95 @@ fn hidden_panel(ui: &mut Ui, lang: Lang, hidden: &[String], armed: bool) -> Hidd
     }
 }
 
+#[derive(Clone, Copy)]
+enum ToolAction {
+    Hide,
+    Hidden,
+    MoveLeft,
+    MoveRight,
+    Off,
+}
+
+/// The Toolbox panel, the same bottom panel as `Ui::menu`, with Move left and Move right sharing
+/// a row. Settings can't be hidden: they are where you turn things back on.
+fn tile_panel(
+    ui: &mut Ui,
+    lang: Lang,
+    title: &str,
+    identity: &str,
+    has_hidden: bool,
+) -> (bool, Option<ToolAction>) {
+    let (surface, track) = (ui.theme.surface, ui.theme.track);
+    let (secondary, mut action, mut back) = (ui.theme.secondary, None, false);
+    let movable = !identity.is_empty();
+    let can_hide = movable && identity != "apps.settings";
+    ui.overlay(Align::End)
+        .width(260)
+        .background(surface)
+        .radius(16)
+        .padding(14, 12)
+        .gap(8)
+        .show(|ui| {
+            ui.theme.surface = track;
+            ui.text(title).font(Font::SmallStrong).color(secondary);
+            ui.column().gap(8).show(|ui| {
+                if can_hide && tool_item(ui, lang.t("home.hide_app")).clicked {
+                    action = Some(ToolAction::Hide);
+                }
+                if has_hidden && tool_item(ui, lang.t("home.hidden_apps")).clicked {
+                    action = Some(ToolAction::Hidden);
+                }
+                if movable {
+                    ui.row().gap(8).show(|ui| {
+                        let cell = |ui: &mut Ui, label: &str| {
+                            let clicked = ui
+                                .row()
+                                .focusable()
+                                .background(track)
+                                .radius(10)
+                                .grow(1)
+                                .padding(10, 8)
+                                .gap(10)
+                                .align(Align::Center)
+                                .show(|ui| {
+                                    ui.spacer();
+                                    ui.text(label);
+                                    ui.spacer();
+                                })
+                                .clicked;
+                            clicked
+                        };
+                        if cell(ui, lang.t("home.move_left")) {
+                            action = Some(ToolAction::MoveLeft);
+                        }
+                        if cell(ui, lang.t("home.move_right")) {
+                            action = Some(ToolAction::MoveRight);
+                        }
+                    });
+                }
+                if tool_item(ui, lang.t("settings.power_off")).clicked {
+                    action = Some(ToolAction::Off);
+                }
+            });
+            back = ui.take(Key::Back);
+        });
+    (back, action)
+}
+
+fn tool_item(ui: &mut Ui, label: &str) -> Response {
+    let surface = ui.theme.surface;
+    ui.row()
+        .focusable()
+        .background(surface)
+        .radius(10)
+        .padding(10, 8)
+        .gap(10)
+        .align(Align::Center)
+        .show(|ui| {
+            ui.text(label);
+        })
+}
+
 fn main() -> u32 {
     let mut headers = [0; 64];
     let count = librecalc_abi::apps(&mut headers).unwrap_or(0) as usize;
@@ -277,39 +366,21 @@ fn main() -> u32 {
                 } else {
                     lang.t(identity)
                 };
-                // Settings can't be hidden: they are where you turn things back on.
-                let movable = !identity.is_empty();
-                let can_hide = movable && identity != "apps.settings";
-                let mut items = ["", "", "", "", ""];
-                let mut n = 0;
-                if movable {
-                    items[0] = lang.t("home.move_left");
-                    items[1] = lang.t("home.move_right");
-                    n = 2;
-                }
-                let mut hide_at = usize::MAX;
-                if can_hide {
-                    items[n] = lang.t("home.hide_app");
-                    hide_at = n;
-                    n += 1;
-                }
-                let mut hidden_at = usize::MAX;
-                if !hidden.is_empty() {
-                    items[n] = lang.t("home.hidden_apps");
-                    hidden_at = n;
-                    n += 1;
-                }
-                items[n] = lang.t("settings.power_off");
-                let off_at = n;
-                n += 1;
-                match ui.menu(title, &items[..n]).0 {
-                    Some(Some(index)) if movable && index < 2 => {
+                let (back, action) = tile_panel(ui, lang, title, identity, !hidden.is_empty());
+                match action {
+                    Some(ToolAction::Hide) => {
+                        hidden.push(String::from(identity));
+                        save(HIDDEN, &hidden);
+                    }
+                    Some(ToolAction::Hidden) => {
+                        menu = Menu::Hidden;
+                        menu_fresh = true;
+                        ui.set_focus(0);
+                    }
+                    Some(ToolAction::MoveLeft) | Some(ToolAction::MoveRight) => {
+                        let left = matches!(action, Some(ToolAction::MoveLeft));
                         if let Some(at) = shown.iter().position(|name| *name == identity) {
-                            let target = if index == 0 {
-                                at.wrapping_sub(1)
-                            } else {
-                                at + 1
-                            };
+                            let target = if left { at.wrapping_sub(1) } else { at + 1 };
                             if target < shown.len() {
                                 shown.swap(at, target);
                                 order = shown.iter().map(|&name| String::from(name)).collect();
@@ -318,20 +389,11 @@ fn main() -> u32 {
                         }
                         menu = Menu::Tile(identity);
                     }
-                    Some(Some(index)) if index == hide_at => {
-                        hidden.push(String::from(identity));
-                        save(HIDDEN, &hidden);
-                    }
-                    Some(Some(index)) if index == hidden_at => {
-                        menu = Menu::Hidden;
-                        menu_fresh = true;
-                        ui.set_focus(0);
-                    }
-                    Some(Some(index)) if index == off_at => {
+                    Some(ToolAction::Off) => {
                         let _ = librecalc_abi::power_off();
                     }
-                    Some(None) => {}
-                    _ => menu = Menu::Tile(identity),
+                    None if !back => menu = Menu::Tile(identity),
+                    None => {}
                 }
             }
             Menu::Hidden => match hidden_panel(ui, lang, &hidden, {
