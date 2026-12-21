@@ -32,7 +32,7 @@ grep -q "^version = \"$version\"" Cargo.toml || { echo "failed to set version in
 cargo metadata --format-version 1 >/dev/null
 
 git add Cargo.toml Cargo.lock apps/settings/src/img
-git commit -m "Release $tag"
+git commit -m "Version bump to $tag"
 git push origin "$branch"
 git tag "$tag"
 git push origin "$tag"

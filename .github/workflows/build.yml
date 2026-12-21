@@ -98,6 +98,13 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+
+      - name: Read tag message
+        run: |
+          git fetch --force origin "+refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"
+          git tag -l --format='%(contents:subject)%0a%0a%(contents:body)' "$GITHUB_REF_NAME" > tag-notes.md
+
       - name: Download build artifacts
         uses: actions/download-artifact@v4
         with:
@@ -107,6 +114,7 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          body_path: tag-notes.md
           generate_release_notes: true
           files: |
             build/librecalc.dfu
