@@ -20,6 +20,9 @@ librecalc_abi::app!(
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Page {
     Main,
+    Math,
+    Display,
+    System,
     Precision,
     Time,
     About,
@@ -69,15 +72,34 @@ struct Contributor {
 const CONTRIBUTORS: &[Contributor] = &[
     Contributor {
         github: "@andr3i1010",
+        role: "Lead Dev",
+        avatar: include_bytes!("img/andr3i1010.p5"),
+    },
+    Contributor {
+        github: "@Bjarnos",
+        role: "Lead Dev",
+        avatar: include_bytes!("img/bjarnos.p5"),
+    },
+    Contributor {
+        github: "@404BugX",
         role: "Dev",
-        avatar: include_bytes!("img/andr3i1010.rgb565"),
+        avatar: include_bytes!("img/404bugx.p5"),
     },
     Contributor {
         github: "@InformatiquePro",
         role: "Dev",
-        avatar: include_bytes!("img/ipro.rgb565"),
+        avatar: include_bytes!("img/ipro.p5"),
     },
 ];
+
+/// How deep a page is, to slide forwards when going deeper and backwards when coming back.
+fn depth(page: Page) -> u8 {
+    match page {
+        Page::Main => 0,
+        Page::Math | Page::Display | Page::System | Page::About => 1,
+        Page::Precision | Page::Time | Page::Contributors => 2,
+    }
+}
 
 fn main() -> u32 {
     let mut page = Page::Main;
@@ -93,16 +115,20 @@ fn main() -> u32 {
         }
 
         if page != Page::Main && ui.take(Key::Back) {
-            page = if page == Page::Contributors {
-                Page::About
-            } else {
-                Page::Main
+            page = match page {
+                Page::Contributors => Page::About,
+                Page::Precision => Page::Math,
+                Page::Time => Page::System,
+                _ => Page::Main,
             };
             precision_error = false;
         }
 
         let title = match page {
             Page::Main => s.t("settings.title"),
+            Page::Math => s.t("settings.math"),
+            Page::Display => s.t("settings.display"),
+            Page::System => s.t("settings.system"),
             Page::Precision => s.t("settings.precision_title"),
             Page::Time => s.t("settings.set_time"),
             Page::About => s.t("settings.about"),
@@ -122,6 +148,40 @@ fn main() -> u32 {
             .gap(6)
             .show(|ui| match page {
                 Page::Main => {
+                    if ui
+                        .list_row(Icon::CircleDashed, s.t("settings.math"), "5")
+                        .clicked
+                    {
+                        page = Page::Math;
+                    }
+
+                    if ui
+                        .list_row(Icon::CircleDashed, s.t("settings.display"), "3")
+                        .clicked
+                    {
+                        page = Page::Display;
+                    }
+
+                    if ui
+                        .list_row(Icon::CircleDashed, s.t("settings.system"), "3")
+                        .clicked
+                    {
+                        page = Page::System;
+                    }
+
+                    if ui
+                        .list_row(Icon::CircleDashed, s.t("settings.about"), "LibreCalc")
+                        .clicked
+                    {
+                        page = Page::About;
+                    }
+
+                    if ui.button(s.t("settings.power_off")).clicked {
+                        let _ = librecalc_abi::power_off();
+                    }
+                }
+
+                Page::Math => {
                     choice(
                         ui,
                         setting::ANGLE_UNIT,
@@ -172,6 +232,12 @@ fn main() -> u32 {
                         ],
                     );
 
+                    if ui.button(s.t("settings.back")).clicked {
+                        page = Page::Main;
+                    }
+                }
+
+                Page::Display => {
                     let light = librecalc_abi::setting(setting::THEME) == Ok(1);
                     ui.toggle(s.t("settings.light_theme"), light)
                         .on_change(|light| {
@@ -186,8 +252,6 @@ fn main() -> u32 {
                             let _ = librecalc_abi::set_setting(setting::BRIGHTNESS, clamped);
                         });
 
-                    auto_off(ui, s.t("settings.auto_off"), s.t("settings.never"));
-
                     choice(
                         ui,
                         setting::PYTHON_FONT,
@@ -195,6 +259,12 @@ fn main() -> u32 {
                         &[s.t("settings.large"), s.t("settings.small")],
                     );
 
+                    if ui.button(s.t("settings.back")).clicked {
+                        page = Page::Main;
+                    }
+                }
+
+                Page::System => {
                     if ui
                         .list_row(
                             Icon::CircleDashed,
@@ -218,15 +288,10 @@ fn main() -> u32 {
                         page = Page::Time;
                     }
 
-                    if ui
-                        .list_row(Icon::CircleDashed, s.t("settings.about"), "LibreCalc")
-                        .clicked
-                    {
-                        page = Page::About;
-                    }
+                    auto_off(ui, s.t("settings.auto_off"), s.t("settings.never"));
 
-                    if ui.button(s.t("settings.power_off")).clicked {
-                        let _ = librecalc_abi::power_off();
+                    if ui.button(s.t("settings.back")).clicked {
+                        page = Page::Main;
                     }
                 }
 
@@ -255,7 +320,7 @@ fn main() -> u32 {
                             Some(valid) => {
                                 let _ =
                                     librecalc_abi::set_setting(setting::PRECISION, valid as u32);
-                                page = Page::Main;
+                                page = Page::Math;
                             }
                             None => {
                                 precision_error = true;
@@ -265,7 +330,7 @@ fn main() -> u32 {
 
                     if ui.button(s.t("settings.cancel")).clicked {
                         precision_error = false;
-                        page = Page::Main;
+                        page = Page::Math;
                     }
                 }
 
@@ -308,7 +373,7 @@ fn main() -> u32 {
                     }
 
                     if ui.button(s.t("settings.back")).clicked {
-                        page = Page::Main;
+                        page = Page::System;
                     }
                 }
 
@@ -374,6 +439,7 @@ fn main() -> u32 {
                             .padding(10, 8)
                             .gap(10)
                             .align(Align::Center)
+                            .focusable()
                             .show(|ui| {
                                 ui.image(contrib.avatar, 32, 32).radius(16);
                                 ui.column().grow(1).gap(2).show(|ui| {
@@ -388,9 +454,9 @@ fn main() -> u32 {
                     }
                 }
             });
-        // Each page opens at its first item.
+        // Each page opens at its first item, sliding in from the side it comes from.
         if page != before {
-            ui.set_focus(0);
+            ui.transition(depth(page) > depth(before));
         }
     })
 }

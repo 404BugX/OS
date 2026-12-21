@@ -82,9 +82,14 @@ pub fn paste() -> Option<String> {
 }
 
 impl crate::Ui {
+    #[shared("librecalc_take_cut", crate::Ui)]
+    pub fn take_cut(&mut self) -> bool {
+        self.held(Key::ShiftOn) && self.take(Key::XNT)
+    }
+
     #[shared("librecalc_take_copy", crate::Ui)]
     pub fn take_copy(&mut self) -> bool {
-        self.held(Key::ShiftOn) && self.take(Key::XNT)
+        self.held(Key::ShiftOn) && self.take(Key::Var)
     }
 
     #[shared("librecalc_take_paste", crate::Ui)]
