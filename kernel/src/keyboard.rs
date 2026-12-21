@@ -8,7 +8,7 @@ use n0120_hardware::{
     micros,
 };
 
-static STATE: Mutex<Cell<(u64, bool, u8)>> = Mutex::new(Cell::new((0, false, 0)));
+static STATE: Mutex<Cell<(u64, bool, u8, bool, bool)>> = Mutex::new(Cell::new((0, false, 0, false, false)));
 static SCREEN: Mutex<RefCell<Option<Screen>>> = Mutex::new(RefCell::new(None));
 
 const FORCE_CLOSE: u64 = 1 << Key::Shift as u8 | 1 << Key::Alpha as u8 | 1 << Key::Home as u8;
@@ -162,22 +162,53 @@ pub fn sleep_until(owner: u32, next: &mut Option<usize>, end: u64) {
 fn update_keys(keys: u64, owner: u32, next: &mut Option<usize>) -> u64 {
     let (keys, force_close) = cortex_m::interrupt::free(|cs| {
         let state = STATE.borrow(cs);
-        let (previous, mut shift, mut alpha) = state.get();
+        let (previous, mut shift, mut alpha, mut shift_used, mut alpha_used) = state.get();
         let pressed = keys & !previous;
-        shift ^= Key::Shift.is_pressed(pressed);
-        alpha = (alpha + u8::from(Key::Alpha.is_pressed(pressed))) % 3;
+        let shift_down = Key::Shift.is_pressed(keys);
+        let alpha_down = Key::Alpha.is_pressed(keys);
+        if Key::Shift.is_pressed(pressed) {
+            shift = !shift;
+        }
+        if Key::Alpha.is_pressed(pressed) {
+            alpha = (alpha + 1) % 3;
+        }
         let shown = keys
             | u64::from(crate::usb::computer()) << Key::Computer as u8
             | u64::from(shift) << Key::ShiftOn as u8
             | u64::from(alpha) << Key::AlphaOn as u8;
         if pressed & !(1 << Key::Shift as u8 | 1 << Key::Alpha as u8) != 0 {
-            (shift, alpha) = (false, alpha & 2);
+            // A modifier held through another key stays active until released;
+            // a toggled one is consumed after a single key.
+            if shift_down {
+                shift_used = true;
+            } else {
+                shift = false;
+                shift_used = false;
+            }
+            if alpha_down {
+                alpha_used = true;
+            } else {
+                if alpha != 2 {
+                    alpha = 0;
+                }
+                alpha_used = false;
+            }
+        }
+        if !shift_down && shift_used {
+            shift = false;
+            shift_used = false;
+        }
+        if !alpha_down && alpha_used {
+            if alpha != 2 {
+                alpha = 0;
+            }
+            alpha_used = false;
         }
         let force_close = keys & FORCE_CLOSE == FORCE_CLOSE && pressed & FORCE_CLOSE != 0;
         if force_close {
-            (shift, alpha) = (false, 0);
+            (shift, alpha, shift_used, alpha_used) = (false, 0, false, false);
         }
-        state.set((keys, shift, alpha));
+        state.set((keys, shift, alpha, shift_used, alpha_used));
         (shown, force_close)
     });
     if force_close {

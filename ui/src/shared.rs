@@ -75,8 +75,12 @@ pub fn paste() -> Option<String> {
 }
 
 impl crate::Ui {
-    pub fn take_copy(&mut self) -> bool {
+    pub fn take_cut(&mut self) -> bool {
         self.held(Key::ShiftOn) && self.take(Key::XNT)
+    }
+
+    pub fn take_copy(&mut self) -> bool {
+        self.held(Key::ShiftOn) && self.take(Key::Var)
     }
 
     pub fn take_paste(&mut self) -> Option<String> {

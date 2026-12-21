@@ -12,7 +12,7 @@ const FONTS: [(&str, &str, f32); 8] = [
     ("Code", "JetBrainsMono-Medium", 13.0),
     ("CodeSmall", "JetBrainsMono-Medium", 11.0),
 ];
-const EXTRA: &str = "ΔΩπ∂∅∏∑−√∞∫≈≠≤≥←→↑↓▶"; //for math to properly work
+const EXTRA: &str = "ΔΩπ∂∅∏∑−√∞∫≈≠≤≥←→↑↓▶ᴇ"; //for math to properly work
 const ICON_SIZES: [f32; 3] = [16.0, 20.0, 24.0];
 const ICONS: [(&str, char); 24] = [
     ("BatteryFull", '\u{e055}'),

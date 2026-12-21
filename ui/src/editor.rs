@@ -43,6 +43,120 @@ pub struct Editor {
     pub root: Row,
     path: Vec<(usize, usize)>,
     pos: usize,
+    /// Where the selection started, as a character offset in `text()`.
+    anchor: Option<usize>,
+}
+
+fn syntax(kind: Kind, wrap: bool) -> (&'static str, &'static str, &'static str) {
+    match kind {
+        Kind::Fraction if wrap => ("((", ")/(", "))"),
+        Kind::Fraction => ("(", ")/(", ")"),
+        Kind::Power => ("^(", "", ")"),
+        Kind::Sqrt => ("√(", "", ")"),
+        Kind::Root => ("root(", ",", ")"),
+        Kind::Abs => ("abs(", "", ")"),
+        Kind::Paren(_) => ("(", "", ")"),
+    }
+}
+
+fn next_wraps(row: &[Item], index: usize) -> bool {
+    matches!(row.get(index + 1), Some(Item::Node(Kind::Power, _) | Item::Char('!')))
+}
+
+fn item_len(row: &[Item], index: usize) -> usize {
+    match &row[index] {
+        Item::Char(_) => 1,
+        Item::Node(kind, boxes) => {
+            let (open, between, close) = syntax(*kind, *kind == Kind::Fraction && next_wraps(row, index));
+            let mut length = open.chars().count() + close.chars().count();
+            for (slot, box_row) in boxes.iter().enumerate() {
+                if slot > 0 {
+                    length += between.chars().count();
+                }
+                length += written_len(box_row);
+            }
+            length
+        }
+    }
+}
+
+fn written_len(row: &[Item]) -> usize {
+    (0..row.len()).map(|index| item_len(row, index)).sum()
+}
+
+fn overlaps(selection: Option<(usize, usize)>, start: usize, end: usize) -> bool {
+    selection.is_some_and(|(from, to)| from < end && start < to)
+}
+
+fn offset_at(row: &[Item], path: &[(usize, usize)], pos: usize) -> usize {
+    let mut offset = 0;
+    for (index, item) in row.iter().enumerate() {
+        if path.is_empty() && pos == index {
+            return offset;
+        }
+        if let Some(&(item_index, slot)) = path.first()
+            && item_index == index
+            && let Item::Node(kind, boxes) = item
+        {
+            let (open, between, _) = syntax(*kind, *kind == Kind::Fraction && next_wraps(row, index));
+            let mut inner = offset + open.chars().count();
+            for (box_index, box_row) in boxes.iter().enumerate() {
+                if box_index > 0 {
+                    inner += between.chars().count();
+                }
+                if box_index == slot {
+                    return inner + offset_at(box_row, &path[1..], pos);
+                }
+                inner += written_len(box_row);
+            }
+        }
+        offset += item_len(row, index);
+    }
+    offset
+}
+
+/// Puts the cursor at the first position of the row text at character `target`.
+fn locate(row: &[Item], target: usize, path: &mut Vec<(usize, usize)>) -> usize {
+    let mut offset = 0;
+    for index in 0..row.len() {
+        if target <= offset {
+            return index;
+        }
+        let item = &row[index];
+        match item {
+            Item::Char(_) => {
+                offset += 1;
+                if target <= offset {
+                    return index + 1;
+                }
+            }
+            Item::Node(kind, boxes) => {
+                let (open, between, _) = syntax(*kind, *kind == Kind::Fraction && next_wraps(row, index));
+                let start = offset + open.chars().count();
+                if target <= start {
+                    path.push((index, 0));
+                    return locate(&boxes[0], 0, path);
+                }
+                let mut inner = start;
+                for (slot, box_row) in boxes.iter().enumerate() {
+                    if slot > 0 {
+                        inner += between.chars().count();
+                    }
+                    let length = written_len(box_row);
+                    if target <= inner + length {
+                        path.push((index, slot));
+                        return locate(box_row, target.saturating_sub(inner).min(length), path);
+                    }
+                    inner += length;
+                }
+                offset += item_len(row, index);
+                if target <= offset {
+                    return index + 1;
+                }
+            }
+        }
+    }
+    row.len()
 }
 
 fn at<'a>(mut row: &'a mut Row, path: &[(usize, usize)]) -> &'a mut Row {
@@ -66,35 +180,114 @@ fn operand_start(row: &[Item], pos: usize) -> usize {
 impl Editor {
     /// Leaves vertical keys to the surrounding UI when the expression has no destination.
     pub fn keys(&mut self, ui: &mut Ui) -> bool {
+        let shift = ui.held(Key::ShiftOn);
         if ui.take_copy() {
-            crate::shared::copy(&self.text());
+            crate::shared::copy(&self.copy_text());
+        } else if ui.take_cut() {
+            if let Some(text) = self.cut() {
+                crate::shared::copy(&text);
+            }
         } else if let Some(text) = ui.take_paste() {
             self.paste(&text);
         } else if ui.take(Key::Left) {
-            if ui.held(Key::ShiftOn) {
-                self.home(false);
-            } else {
-                self.horizontal(false);
-            }
+            self.step_horizontal(false, shift);
         } else if ui.take(Key::Right) {
-            if ui.held(Key::ShiftOn) {
-                self.home(true);
-            } else {
-                self.horizontal(true);
-            }
-        } else if ui.pressed(Key::Up) && self.vertical(true) {
+            self.step_horizontal(true, shift);
+        } else if ui.pressed(Key::Up) && self.step_vertical(true, shift) {
             ui.take(Key::Up);
-        } else if ui.pressed(Key::Down) && self.vertical(false) {
+        } else if ui.pressed(Key::Down) && self.step_vertical(false, shift) {
             ui.take(Key::Down);
         } else if !ui.held(Key::AlphaOn) && !ui.held(Key::AlphaLock) && ui.take(Key::Backspace) {
-            if ui.held(Key::ShiftOn) {
-                *self = Self::default();
-            } else {
-                self.backspace();
+            if !self.delete_selection() {
+                if shift {
+                    *self = Self::default();
+                } else {
+                    self.backspace();
+                }
             }
         } else {
             return false;
         }
+        true
+    }
+
+    fn offset(&self) -> usize {
+        offset_at(&self.root, &self.path, self.pos)
+    }
+
+    /// The selected part of `text()`, in reading order.
+    pub fn selection(&self) -> Option<Range<usize>> {
+        let anchor = self.anchor?;
+        let cursor = self.offset();
+        (anchor != cursor).then_some(anchor.min(cursor)..anchor.max(cursor))
+    }
+
+    pub fn selected_text(&self) -> Option<String> {
+        let range = self.selection()?;
+        Some(
+            self.text()
+                .chars()
+                .skip(range.start)
+                .take(range.end - range.start)
+                .collect(),
+        )
+    }
+
+    /// The selected text, or the whole expression when nothing is selected.
+    pub fn copy_text(&self) -> String {
+        self.selected_text().unwrap_or_else(|| self.text())
+    }
+
+    fn set_offset(&mut self, target: usize) {
+        let mut path = Vec::new();
+        self.pos = locate(&self.root, target, &mut path);
+        self.path = path;
+    }
+
+    pub fn delete_selection(&mut self) -> bool {
+        let Some(range) = self.selection() else {
+            return false;
+        };
+        let chars: Vec<char> = self.text().chars().collect();
+        let text: String = chars[..range.start]
+            .iter()
+            .chain(&chars[range.end..])
+            .collect();
+        let mut next = Self::from(&text);
+        next.set_offset(range.start.min(text.chars().count()));
+        *self = next;
+        true
+    }
+
+    pub fn cut(&mut self) -> Option<String> {
+        let text = self.selected_text()?;
+        self.delete_selection();
+        Some(text)
+    }
+
+    fn finish_step(&mut self, before: usize, shift: bool) {
+        if shift {
+            self.anchor.get_or_insert(before);
+            if self.anchor == Some(self.offset()) {
+                self.anchor = None;
+            }
+        } else {
+            self.anchor = None;
+        }
+    }
+
+    fn step_horizontal(&mut self, right: bool, shift: bool) {
+        let before = self.offset();
+        self.horizontal(right);
+        self.finish_step(before, shift);
+    }
+
+    fn step_vertical(&mut self, up: bool, shift: bool) -> bool {
+        let before = self.offset();
+        if !self.vertical(up) {
+            return false;
+        }
+        self.finish_step(before, shift);
         true
     }
 
@@ -104,6 +297,7 @@ impl Editor {
             pos: root.len(),
             root,
             path: Vec::new(),
+            anchor: None,
         }
     }
 
@@ -155,6 +349,7 @@ impl Editor {
 
     /// Types `text` at the cursor, unless the expression would get longer than 160 characters.
     pub fn type_str(&mut self, text: &str) {
+        self.delete_selection();
         if self.text().len() + text.len() > 160 {
             return;
         }
@@ -208,6 +403,7 @@ impl Editor {
     }
 
     pub fn paste(&mut self, text: &str) {
+        self.delete_selection();
         if self.text().len() + text.len() > 160 {
             return;
         }
@@ -300,6 +496,9 @@ impl Editor {
     }
 
     pub fn backspace(&mut self) {
+        if self.delete_selection() {
+            return;
+        }
         let pos = self.pos;
         let row = at(&mut self.root, &self.path);
         if pos > 0 {
@@ -326,7 +525,12 @@ impl Editor {
     }
 
     pub fn draw(&self, style: &Style) -> Drawing {
-        draw(&self.root, Some((&self.path, self.pos)), style)
+        draw_selected(
+            &self.root,
+            Some((&self.path, self.pos)),
+            style,
+            self.selection().map(|range| (range.start, range.end)),
+        )
     }
 }
 
@@ -492,7 +696,16 @@ pub struct Drawing {
 }
 
 pub fn draw(row: &[Item], cursor: Option<(&[(usize, usize)], usize)>, style: &Style) -> Drawing {
-    let laid = lay(row, Font::Body, cursor, style, false);
+    draw_selected(row, cursor, style, None)
+}
+
+fn draw_selected(
+    row: &[Item],
+    cursor: Option<(&[(usize, usize)], usize)>,
+    style: &Style,
+    selection: Option<(usize, usize)>,
+) -> Drawing {
+    let laid = lay(row, Font::Body, cursor, style, false, selection, 0);
     let (width, height, caret) = (
         laid.width + 1,
         laid.above + laid.below,
@@ -509,7 +722,7 @@ pub fn draw(row: &[Item], cursor: Option<(&[(usize, usize)], usize)>, style: &St
 /// The lines `row` breaks into to fit `width`: between its items, after an operator or comma, or
 /// before ≈, when one fits.
 pub fn wrap(row: &[Item], width: i16, style: &Style) -> Vec<Range<usize>> {
-    let stops = lay(row, Font::Body, None, style, false).stops;
+    let stops = lay(row, Font::Body, None, style, false, None, 0).stops;
     let mut lines = Vec::new();
     let mut start = 0;
     while start < row.len() || lines.is_empty() {
@@ -624,6 +837,8 @@ fn lay(
     cursor: Option<(&[(usize, usize)], usize)>,
     style: &Style,
     boxed: bool,
+    selection: Option<(usize, usize)>,
+    base_offset: usize,
 ) -> Laid {
     let line = text_size("", font).height;
     let mut laid = Laid {
@@ -633,7 +848,12 @@ fn lay(
     };
     let here = cursor.and_then(|(path, pos)| path.is_empty().then_some(pos));
     let mut beside = line / 2;
+    let mut text_offset = base_offset;
+    let mut runs: Vec<(i16, i16)> = Vec::new();
+    let mut run: Option<(i16, i16)> = None;
     for (index, item) in row.iter().enumerate() {
+        let item_start = text_offset;
+        let item_end = item_start + item_len(row, index);
         if here == Some(index) {
             laid.caret = Some(laid.width);
         }
@@ -689,8 +909,39 @@ fn lay(
                     Kind::Power | Kind::Root if slot == 0 => Font::Small,
                     _ => font,
                 };
+                let wrap = *kind == Kind::Fraction && next_wraps(row, index);
+                let (open, between, _) = syntax(*kind, wrap);
+                let open_length = open.chars().count();
+                let between_length = between.chars().count();
+                let close_length = syntax(*kind, wrap).2.chars().count();
+                let mut box_offsets = Vec::with_capacity(boxes.len());
+                let mut at = item_start + open_length;
+                for (slot, box_row) in boxes.iter().enumerate() {
+                    if slot > 0 {
+                        at += between_length;
+                    }
+                    box_offsets.push(at);
+                    at += written_len(box_row);
+                }
+                let whole = selection.is_some_and(|(from, to)| from <= item_start && item_end <= to);
+                let mut marked = whole
+                    || overlaps(selection, item_start, item_start + open_length)
+                    || overlaps(selection, item_end.saturating_sub(close_length), item_end);
+                for slot in 1..boxes.len() {
+                    marked |= overlaps(selection, box_offsets[slot] - between_length, box_offsets[slot]);
+                }
                 let mut boxes = (0..boxes.len())
-                    .map(|slot| lay(&boxes[slot], small(slot), inside(slot), style, true))
+                    .map(|slot| {
+                        lay(
+                            &boxes[slot],
+                            small(slot),
+                            inside(slot),
+                            style,
+                            true,
+                            selection,
+                            box_offsets[slot],
+                        )
+                    })
                     .rev();
                 let content = boxes.next().unwrap();
                 let (top, bottom) = (-content.above, content.below);
@@ -755,16 +1006,67 @@ fn lay(
                         part.put(content, x, 0);
                     }
                 }
+                if marked && part.width > 0 {
+                    let rect = Rect {
+                        x: 0,
+                        y: -part.above,
+                        width: part.width,
+                        height: part.above + part.below,
+                    };
+                    part.shapes.insert(
+                        0,
+                        Command {
+                            rect,
+                            clip: rect,
+                            color: style.accent,
+                            shape: Shape::Fill { radius: 3, alpha: 64 },
+                        },
+                    );
+                }
             }
         }
+        text_offset = item_end;
         if !matches!(item, Item::Node(Kind::Power, _)) {
             beside = part.above;
         }
         let x = laid.width;
         laid.width += part.width;
         laid.stops.push(laid.width);
+        let selected_char = matches!(item, Item::Char(_))
+            && overlaps(selection, item_start, item_end)
+            && part.width > 0;
+        if selected_char {
+            match &mut run {
+                Some((_, end)) => *end = x + part.width,
+                None => run = Some((x, x + part.width)),
+            }
+        } else {
+            if let Some((start, end)) = run.take() {
+                runs.push((start, end));
+            }
+        }
         laid.put(part, x, y);
     }
+    if let Some(range) = run {
+        runs.push(range);
+    }
+    laid.shapes.splice(
+        0..0,
+        runs.into_iter().map(|(start, end)| {
+            let rect = Rect {
+                x: start,
+                y: -line / 2,
+                width: end - start,
+                height: line,
+            };
+            Command {
+                rect,
+                clip: rect,
+                color: style.accent,
+                shape: Shape::Fill { radius: 2, alpha: 64 },
+            }
+        }),
+    );
     if here == Some(row.len()) {
         laid.caret = Some(laid.width);
     }
@@ -806,5 +1108,41 @@ mod tests {
         assert_eq!(round_trip("2)+3"), "2+3");
         assert_eq!(round_trip("(1+2))*4"), "(1+2)*4");
         assert_eq!(round_trip("(1+2)*4"), "(1+2)*4");
+    }
+
+    #[test]
+    fn selects_and_replaces_plain_text() {
+        let mut editor = Editor::from("1+2");
+        editor.step_horizontal(false, true);
+        editor.step_horizontal(false, true);
+        assert_eq!(editor.selected_text().as_deref(), Some("+2"));
+        editor.type_str("3");
+        assert_eq!(editor.text(), "13");
+        assert_eq!(editor.selection(), None);
+    }
+
+    #[test]
+    fn selection_offsets_match_written_text() {
+        for text in ["1+2", "(1)/(2)+3", "sqrt(2)*pi", "[[1,2],[3,4]]"] {
+            let editor = Editor::from(text);
+            let length = editor.text().chars().count();
+            assert_eq!(written_len(&editor.root), length);
+            for offset in [0, length, length / 2] {
+                let mut cursor = Editor::from(text);
+                cursor.set_offset(offset);
+                assert!(cursor.offset() <= length, "{text} at {offset}");
+            }
+        }
+    }
+
+    #[test]
+    fn replaces_and_deletes_a_selection_inside_a_fraction() {
+        let mut editor = Editor::from("1/2+3");
+        editor.step_horizontal(false, true);
+        editor.step_horizontal(false, true);
+        assert_eq!(editor.selected_text().as_deref(), Some("+3"));
+        let cut = editor.cut();
+        assert_eq!(cut.as_deref(), Some("+3"));
+        assert_eq!(editor.text(), "(1)/(2)");
     }
 }

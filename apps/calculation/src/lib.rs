@@ -120,10 +120,19 @@ fn main() -> u32 {
         let mut calculate = false;
         if menu != Menu::None {
             // The open menu takes the keys.
+        } else if ui.take_cut() {
+            match selected.and_then(|(row, at)| part(&history[row], at)) {
+                Some(text) => shared::copy(text),
+                None => {
+                    if let Some(text) = input.cut() {
+                        shared::copy(&text);
+                    }
+                }
+            }
         } else if ui.take_copy() {
             match selected.and_then(|(row, at)| part(&history[row], at)) {
                 Some(text) => shared::copy(text),
-                None => shared::copy(&input.text()),
+                None => shared::copy(&input.copy_text()),
             }
         } else if let Some(text) = ui.take_paste() {
             selected = None;
