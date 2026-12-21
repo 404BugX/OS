@@ -512,7 +512,7 @@ dependencies = [
 
 [[package]]
 name = "graphite-plot"
-version = "0.1.0"
+version = "1.0.1"
 dependencies = [
  "graphite-ui",
  "libm",
@@ -523,7 +523,7 @@ dependencies = [
 
 [[package]]
 name = "graphite-ui"
-version = "0.1.0"
+version = "1.0.1"
 dependencies = [
  "fontdue",
  "librecalc-abi",
@@ -534,7 +534,7 @@ dependencies = [
 
 [[package]]
 name = "graphite-ui-library"
-version = "0.1.0"
+version = "1.0.1"
 dependencies = [
  "graphite-plot",
  "graphite-ui",
@@ -691,7 +691,7 @@ checksum = "b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981"
 
 [[package]]
 name = "librecalc-abi"
-version = "0.1.0"
+version = "1.0.1"
 dependencies = [
  "n0120-hardware",
  "rlsf",
@@ -699,7 +699,7 @@ dependencies = [
 
 [[package]]
 name = "librecalc-bootloader"
-version = "0.1.0"
+version = "1.0.1"
 dependencies = [
  "cortex-m",
  "cortex-m-rt",
@@ -736,7 +736,7 @@ dependencies = [
 
 [[package]]
 name = "librecalc-eadk"
-version = "0.1.0"
+version = "1.0.1"
 dependencies = [
  "embedded-graphics",
  "librecalc-abi",
@@ -756,7 +756,7 @@ dependencies = [
 
 [[package]]
 name = "librecalc-elements"
-version = "0.1.0"
+version = "1.0.1"
 dependencies = [
  "graphite-ui",
  "librecalc-abi",
@@ -779,7 +779,7 @@ dependencies = [
 
 [[package]]
 name = "librecalc-home"
-version = "0.1.0"
+version = "1.0.1"
 dependencies = [
  "graphite-ui",
  "librecalc-abi",
@@ -789,7 +789,7 @@ dependencies = [
 
 [[package]]
 name = "librecalc-i18n"
-version = "0.1.0"
+version = "1.0.1"
 dependencies = [
  "librecalc-abi",
  "serde_json",
@@ -797,7 +797,7 @@ dependencies = [
 
 [[package]]
 name = "librecalc-kernel"
-version = "0.1.0"
+version = "1.0.1"
 dependencies = [
  "cortex-m",
  "cortex-m-rt",
@@ -815,7 +815,7 @@ version = "0.1.0"
 
 [[package]]
 name = "librecalc-numeric"
-version = "0.1.0"
+version = "1.0.1"
 dependencies = [
  "libm",
  "librecalc-shared",
@@ -823,7 +823,7 @@ dependencies = [
 
 [[package]]
 name = "librecalc-probability"
-version = "0.1.0"
+version = "1.0.1"
 dependencies = [
  "graphite-plot",
  "graphite-ui",
@@ -849,7 +849,7 @@ dependencies = [
 
 [[package]]
 name = "librecalc-redox"
-version = "0.1.0"
+version = "1.0.1"
 dependencies = [
  "graphite-ui",
  "librecalc-abi",
@@ -859,7 +859,7 @@ dependencies = [
 
 [[package]]
 name = "librecalc-sequences"
-version = "0.1.0"
+version = "1.0.1"
 dependencies = [
  "graphite-plot",
  "graphite-ui",
@@ -882,7 +882,7 @@ dependencies = [
 
 [[package]]
 name = "librecalc-shared"
-version = "0.1.0"
+version = "1.0.1"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -891,7 +891,7 @@ dependencies = [
 
 [[package]]
 name = "librecalc-solver"
-version = "0.1.0"
+version = "1.0.1"
 dependencies = [
  "graphite-plot",
  "graphite-ui",
@@ -906,7 +906,7 @@ dependencies = [
 
 [[package]]
 name = "librecalc-statistics"
-version = "0.1.0"
+version = "1.0.1"
 dependencies = [
  "graphite-plot",
  "graphite-ui",
@@ -919,7 +919,7 @@ dependencies = [
 
 [[package]]
 name = "librecalc-units"
-version = "0.1.0"
+version = "1.0.1"
 dependencies = [
  "graphite-ui",
  "librecalc-abi",
@@ -1019,7 +1019,7 @@ dependencies = [
 
 [[package]]
 name = "n0120-hardware"
-version = "0.1.0"
+version = "1.0.1"
 dependencies = [
  "cortex-m",
  "cortex-m-rt",
