@@ -158,11 +158,24 @@ struct Motion {
 
 impl Motion {
     fn shown(&self, now: u64) -> Rect {
+        #[cfg(all(target_os = "none", not(feature = "shared-library")))]
+        {
+            unsafe extern "Rust" {
+                #[link_name = "librecalc_motion_shown"]
+                fn shared(motion: &Motion, now: u64)  -> Rect;
+            }
+            return unsafe { shared(self, now) };
+        }
+        #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
+        {
+
         let left = 1.0 - ((now - self.start) as f32 / self.duration as f32).min(1.0);
         let left = left * left * left * left;
         zip(self.to, self.gap, |to, gap| {
             to + (f32::from(gap) * left) as i16
         })
+    
+        }
     }
 
     fn at(
@@ -173,6 +186,17 @@ impl Motion {
         milliseconds: u64,
         animating: &mut bool,
     ) -> Rect {
+        #[cfg(all(target_os = "none", not(feature = "shared-library")))]
+        {
+            unsafe extern "Rust" {
+                #[link_name = "librecalc_motion_at"]
+                fn shared(motion: &mut Motion, key: i32, to: Rect, now: u64, milliseconds: u64, animating: &mut bool)  -> Rect;
+            }
+            return unsafe { shared(self, key, to, now, milliseconds, animating) };
+        }
+        #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
+        {
+
         if key != self.key {
             let gap = zip(self.shown(now), to, |shown, to| shown - to);
             *self = Motion {
@@ -186,6 +210,8 @@ impl Motion {
         self.to = to;
         *animating |= now < self.start + self.duration;
         self.shown(now)
+    
+        }
     }
 
     fn value(&mut self, to: i16, now: u64, milliseconds: u64, animating: &mut bool) -> i16 {
@@ -416,6 +442,17 @@ pub fn next_keys(held: &mut u64, repeat: &mut (u64, u32), animating: bool, repai
 
 #[inline(never)]
 fn render(commands: &[Command], previous: &[Command]) {
+    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
+    {
+        unsafe extern "Rust" {
+            #[link_name = "librecalc_ui_render"]
+            fn shared(commands: &[Command], previous: &[Command]) ;
+        }
+        return unsafe { shared(commands, previous) };
+    }
+    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
+    {
+
     fn strip(commands: &[Command], top: i16) -> impl Iterator<Item = &Command> {
         commands.iter().filter(move |command| {
             command.rect.y - 2 < top + ROWS && top < command.rect.y + command.rect.height + 2
@@ -437,11 +474,24 @@ fn render(commands: &[Command], previous: &[Command]) {
         }
         let _ = librecalc_abi::display_push_rect(rect, &pixels);
     }
+
+    }
 }
 
 /// Slides the screen in from `from`, drawing the part that is in view again for every frame.
 #[inline(never)]
 fn slide(commands: &[Command], from: i16) {
+    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
+    {
+        unsafe extern "Rust" {
+            #[link_name = "librecalc_ui_slide"]
+            fn shared(commands: &[Command], from: i16) ;
+        }
+        return unsafe { shared(commands, from) };
+    }
+    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
+    {
+
     let mut pixels = [0; 320 * ROWS as usize];
     let to = Rect {
         x: from,
@@ -477,6 +527,8 @@ fn slide(commands: &[Command], from: i16) {
         if !moving {
             break;
         }
+    }
+
     }
 }
 
@@ -516,6 +568,17 @@ impl Ui {
         placeholder: &str,
         editor: &editor::Editor,
     ) -> Response {
+        #[cfg(all(target_os = "none", not(feature = "shared-library")))]
+        {
+            unsafe extern "Rust" {
+                #[link_name = "librecalc_ui_math_editor"]
+                fn shared(ui: &mut Ui, label: &str, placeholder: &str, editor: &editor::Editor)  -> Response;
+            }
+            return unsafe { shared(self, label, placeholder, editor) };
+        }
+        #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
+        {
+
         let focused = self.focusables == self.focus;
         let style = editor::Style {
             text: self.theme.text,
@@ -539,6 +602,8 @@ impl Ui {
                 ui.push(Kind::Math(drawing)).grow(1);
             }
         })
+    
+        }
     }
 
     pub fn spacer(&mut self) {
@@ -575,6 +640,17 @@ impl Ui {
     }
 
     pub fn typed(&mut self, mode: InputMode) -> Option<&'static str> {
+        #[cfg(all(target_os = "none", not(feature = "shared-library")))]
+        {
+            unsafe extern "Rust" {
+                #[link_name = "librecalc_ui_typed"]
+                fn shared(ui: &mut Ui, mode: InputMode)  -> Option<&'static str>;
+            }
+            return unsafe { shared(self, mode) };
+        }
+        #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
+        {
+
         let shift = Key::ShiftOn.is_pressed(self.held);
         let alpha = Key::AlphaOn.is_pressed(self.held) || Key::AlphaLock.is_pressed(self.held);
         let (key, typed) = (0..64)
@@ -583,6 +659,8 @@ impl Ui {
             .filter(|_| self.layer > 0 || self.behind.is_none())?;
         self.keys &= !(1 << key);
         Some(typed)
+    
+        }
     }
 
     pub fn animate(&mut self, to: i16, milliseconds: u64) -> i16 {
@@ -1148,7 +1226,7 @@ fn navigate(focus: usize, targets: &[Rect], keys: u64) -> usize {
 
 #[cfg(all(target_os = "none", feature = "shared-library"))]
 mod shared_exports {
-    use super::Ui;
+    use super::{Response, Ui};
     use alloc::vec::Vec;
     use n0120_hardware::Rect;
 
@@ -1165,5 +1243,50 @@ mod shared_exports {
     #[unsafe(export_name = "librecalc_ui_arrange")]
     pub extern "Rust" fn arrange(ui: &mut Ui, index: usize, rect: Rect) {
         ui.arrange(index, rect);
+    }
+
+    #[unsafe(export_name = "librecalc_motion_shown")]
+    pub extern "Rust" fn motion_shown(motion: &super::Motion, now: u64) -> Rect {
+        motion.shown(now)
+    }
+
+    #[unsafe(export_name = "librecalc_motion_at")]
+    pub extern "Rust" fn motion_at(
+        motion: &mut super::Motion,
+        key: i32,
+        to: Rect,
+        now: u64,
+        milliseconds: u64,
+        animating: &mut bool,
+    ) -> Rect {
+        motion.at(key, to, now, milliseconds, animating)
+    }
+
+    #[unsafe(export_name = "librecalc_ui_render")]
+    pub extern "Rust" fn ui_render(commands: &[crate::Command], previous: &[crate::Command]) {
+        super::render(commands, previous)
+    }
+
+    #[unsafe(export_name = "librecalc_ui_slide")]
+    pub extern "Rust" fn ui_slide(commands: &[crate::Command], from: i16) {
+        super::slide(commands, from)
+    }
+
+    #[unsafe(export_name = "librecalc_ui_typed")]
+    pub extern "Rust" fn ui_typed(
+        ui: &mut Ui,
+        mode: n0120_hardware::keyboard::InputMode,
+    ) -> Option<&'static str> {
+        ui.typed(mode)
+    }
+
+    #[unsafe(export_name = "librecalc_ui_math_editor")]
+    pub extern "Rust" fn ui_math_editor(
+        ui: &mut Ui,
+        label: &str,
+        placeholder: &str,
+        editor: &crate::editor::Editor,
+    ) -> Response {
+        ui.math_editor(label, placeholder, editor)
     }
 }

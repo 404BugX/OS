@@ -6,6 +6,17 @@ use alloc::{format, string::String};
 /// `-1234`, `1.5E-7`, `3E12`. Scientific notation below 1E-4 and from 10^digits on. `undef` for
 /// NaN, `∞` and `-∞` for infinities.
 pub fn format(value: f64, digits: usize) -> String {
+    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
+    {
+        unsafe extern "Rust" {
+            #[link_name = "librecalc_num_format"]
+            fn shared(value: f64, digits: usize)  -> String;
+        }
+        return unsafe { shared(value, digits) };
+    }
+    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
+    {
+
     let digits = digits.clamp(1, 15);
     if value.is_nan() {
         return "undef".into();
@@ -30,6 +41,8 @@ pub fn format(value: f64, digits: usize) -> String {
     }
     let decimals = (digits as i32 - 1 - exponent).max(0) as usize;
     trim(&format!("{:.decimals$}", Float(value))).into()
+
+    }
 }
 
 fn trim(text: &str) -> &str {
@@ -56,4 +69,10 @@ mod tests {
         assert_eq!(format(0.0001, 4), "0.0001");
         assert_eq!(format(f64::NAN, 4), "undef");
     }
+}
+
+#[cfg(all(target_os = "none", feature = "shared-library"))]
+#[unsafe(export_name = "librecalc_num_format")]
+pub extern "Rust" fn export_format(value: f64, digits: usize) -> String {
+    format(value, digits)
 }

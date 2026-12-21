@@ -534,6 +534,7 @@ dependencies = [
 name = "graphite-ui-library"
 version = "0.1.0"
 dependencies = [
+ "graphite-plot",
  "graphite-ui",
  "librecalc-abi",
  "librecalc-eigenmath",

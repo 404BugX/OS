@@ -36,6 +36,17 @@ impl Response {
 
 impl Ui {
     pub fn status_bar(&mut self, title: &str) {
+        #[cfg(all(target_os = "none", not(feature = "shared-library")))]
+        {
+            unsafe extern "Rust" {
+                #[link_name = "librecalc_ui_status_bar"]
+                fn shared(ui: &mut Ui, title: &str) ;
+            }
+            return unsafe { shared(self, title) };
+        }
+        #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
+        {
+
         let raw_time = librecalc_abi::get_time().unwrap_or(0);
         let hours = (raw_time >> 16) & 0xFF;
         let minutes = (raw_time >> 8) & 0xFF;
@@ -81,6 +92,8 @@ impl Ui {
                 };
                 ui.icon(icon).size(16).color(color);
             });
+    
+        }
     }
 
     pub fn hints(&mut self, hints: &[(&str, &str)]) {
@@ -179,14 +192,38 @@ impl Ui {
     }
 
     pub fn button(&mut self, label: &str) -> Response {
+        #[cfg(all(target_os = "none", not(feature = "shared-library")))]
+        {
+            unsafe extern "Rust" {
+                #[link_name = "librecalc_ui_button"]
+                fn shared(ui: &mut Ui, label: &str)  -> Response;
+            }
+            return unsafe { shared(self, label) };
+        }
+        #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
+        {
+
         self.item(|ui| {
             ui.spacer();
             ui.text(label).font(Font::BodyStrong);
             ui.spacer();
         })
+    
+        }
     }
 
     pub fn list_row(&mut self, icon: Icon, label: &str, value: &str) -> Response {
+        #[cfg(all(target_os = "none", not(feature = "shared-library")))]
+        {
+            unsafe extern "Rust" {
+                #[link_name = "librecalc_ui_list_row"]
+                fn shared(ui: &mut Ui, icon: Icon, label: &str, value: &str)  -> Response;
+            }
+            return unsafe { shared(self, icon, label, value) };
+        }
+        #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
+        {
+
         let secondary = self.theme.secondary;
         self.item(|ui| {
             ui.icon(icon);
@@ -195,6 +232,8 @@ impl Ui {
             ui.text(value).color(secondary);
             ui.icon(Icon::ChevronRight).size(16).color(secondary);
         })
+    
+        }
     }
 
     pub fn toggle(&mut self, label: &str, on: bool) -> Change<bool> {
@@ -296,6 +335,17 @@ impl Ui {
 
     /// Calculation's structured editor, with cursor state retained for the focused field.
     pub fn math_field(&mut self, label: &str, placeholder: &str, value: &str) -> Change<String> {
+        #[cfg(all(target_os = "none", not(feature = "shared-library")))]
+        {
+            unsafe extern "Rust" {
+                #[link_name = "librecalc_ui_math_field"]
+                fn shared(ui: &mut Ui, label: &str, placeholder: &str, value: &str)  -> Change<String>;
+            }
+            return unsafe { shared(self, label, placeholder, value) };
+        }
+        #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
+        {
+
         let field = self.focusables;
         if field != self.focus {
             self.math_editor(label, placeholder, &crate::editor::Editor::from(value));
@@ -332,6 +382,8 @@ impl Ui {
         self.math_seen = true;
         self.math_input = Some(input);
         Change(next)
+    
+        }
     }
 
     pub fn dialog(&mut self, title: &str, message: &str, buttons: &[&str]) -> Change<usize> {
@@ -394,5 +446,35 @@ impl Ui {
             .gap(10)
             .align(Align::Center)
             .show(content)
+    }
+}
+
+#[cfg(all(target_os = "none", feature = "shared-library"))]
+mod shared_exports {
+    use super::*;
+
+    #[unsafe(export_name = "librecalc_ui_status_bar")]
+    pub extern "Rust" fn status_bar(ui: &mut Ui, title: &str) {
+        ui.status_bar(title);
+    }
+
+    #[unsafe(export_name = "librecalc_ui_button")]
+    pub extern "Rust" fn button(ui: &mut Ui, label: &str) -> Response {
+        ui.button(label)
+    }
+
+    #[unsafe(export_name = "librecalc_ui_list_row")]
+    pub extern "Rust" fn list_row(ui: &mut Ui, icon: Icon, label: &str, value: &str) -> Response {
+        ui.list_row(icon, label, value)
+    }
+
+    #[unsafe(export_name = "librecalc_ui_math_field")]
+    pub extern "Rust" fn math_field(
+        ui: &mut Ui,
+        label: &str,
+        placeholder: &str,
+        value: &str,
+    ) -> Change<String> {
+        ui.math_field(label, placeholder, value)
     }
 }
