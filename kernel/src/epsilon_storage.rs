@@ -112,7 +112,11 @@ fn fill(files: &mut [u8]) {
         let rest = storage::get(&key_for(REST, name)).unwrap_or(&[]);
         let size = 2 + name.len() + 1 + content.len() + rest.len();
         // Two zero bytes must stay after the last file.
-        if name.is_empty() || name.contains(&0) || size > u16::MAX.into() || at + size + 2 > SIZE + 4 {
+        if name.is_empty()
+            || name.contains(&0)
+            || size > u16::MAX.into()
+            || at + size + 2 > SIZE + 4
+        {
             continue;
         }
         let record = &mut files[at..at + size];

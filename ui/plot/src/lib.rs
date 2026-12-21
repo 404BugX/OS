@@ -6,6 +6,7 @@ extern crate alloc;
 use alloc::{string::String, vec::Vec};
 use graphite_ui::{Command, Font, Shape, Theme, Ui, color::*, text_size};
 use librecalc_numeric::Float;
+use librecalc_shared::shared;
 use n0120_hardware::{Rect, keyboard::Key};
 
 pub const CURVES: [u16; 6] = [
@@ -46,134 +47,50 @@ impl Window {
         }
     }
 
+    #[shared("librecalc_plot_window_valid", Window)]
     pub fn is_valid(&self) -> bool {
-    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
-    {
-        unsafe extern "Rust" {
-            #[link_name = "librecalc_plot_window_valid"]
-            fn shared(window: &Window)  -> bool;
-        }
-        return unsafe { shared(self) };
-    }
-    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
-    {
-
         [self.x_min, self.x_max, self.y_min, self.y_max]
             .iter()
             .all(|v| v.is_finite())
             && self.x_max > self.x_min
             && self.y_max > self.y_min
-    
-    }
     }
 
+    #[shared("librecalc_plot_window_x_at", Window)]
     pub fn x_at(&self, column: f64, width: i16) -> f64 {
-    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
-    {
-        unsafe extern "Rust" {
-            #[link_name = "librecalc_plot_window_x_at"]
-            fn shared(window: &Window, column: f64, width: i16)  -> f64;
-        }
-        return unsafe { shared(self, column, width) };
-    }
-    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
-    {
-
         self.x_min + (column + 0.5) * (self.x_max - self.x_min) / f64::from(width)
-    
-    }
     }
 
+    #[shared("librecalc_plot_window_y_at", Window)]
     pub fn y_at(&self, row: f64, height: i16) -> f64 {
-    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
-    {
-        unsafe extern "Rust" {
-            #[link_name = "librecalc_plot_window_y_at"]
-            fn shared(window: &Window, row: f64, height: i16)  -> f64;
-        }
-        return unsafe { shared(self, row, height) };
-    }
-    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
-    {
-
         self.y_max - (row + 0.5) * (self.y_max - self.y_min) / f64::from(height)
-    
-    }
     }
 
+    #[shared("librecalc_plot_window_column", Window)]
     pub fn column(&self, x: f64, width: i16) -> f64 {
-    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
-    {
-        unsafe extern "Rust" {
-            #[link_name = "librecalc_plot_window_column"]
-            fn shared(window: &Window, x: f64, width: i16)  -> f64;
-        }
-        return unsafe { shared(self, x, width) };
-    }
-    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
-    {
-
         (x - self.x_min) / (self.x_max - self.x_min) * f64::from(width) - 0.5
-    
-    }
     }
 
+    #[shared("librecalc_plot_window_row", Window)]
     pub fn row(&self, y: f64, height: i16) -> f64 {
-    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
-    {
-        unsafe extern "Rust" {
-            #[link_name = "librecalc_plot_window_row"]
-            fn shared(window: &Window, y: f64, height: i16)  -> f64;
-        }
-        return unsafe { shared(self, y, height) };
-    }
-    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
-    {
-
         (self.y_max - y) / (self.y_max - self.y_min) * f64::from(height) - 0.5
-    
-    }
     }
 
+    #[shared("librecalc_plot_window_zoom", Window)]
     pub fn zoom(&mut self, factor: f64, x: f64, y: f64) {
-    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
-    {
-        unsafe extern "Rust" {
-            #[link_name = "librecalc_plot_window_zoom"]
-            fn shared(window: &mut Window, factor: f64, x: f64, y: f64) ;
-        }
-        return unsafe { shared(self, factor, x, y) };
-    }
-    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
-    {
-
         self.x_min = x + (self.x_min - x) * factor;
         self.x_max = x + (self.x_max - x) * factor;
         self.y_min = y + (self.y_min - y) * factor;
         self.y_max = y + (self.y_max - y) * factor;
-    
-    }
     }
 
+    #[shared("librecalc_plot_window_pan", Window)]
     pub fn pan(&mut self, dx: f64, dy: f64) {
-    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
-    {
-        unsafe extern "Rust" {
-            #[link_name = "librecalc_plot_window_pan"]
-            fn shared(window: &mut Window, dx: f64, dy: f64) ;
-        }
-        return unsafe { shared(self, dx, dy) };
-    }
-    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
-    {
-
         let (w, h) = (self.x_max - self.x_min, self.y_max - self.y_min);
         self.x_min += dx * w;
         self.x_max += dx * w;
         self.y_min += dy * h;
         self.y_max += dy * h;
-    
-    }
     }
 
     /// Fits y to these values, with a margin. Leaves it if there are no finite values; the
@@ -204,18 +121,8 @@ impl Window {
         self.fit_y(points.map(|p| p.1));
     }
 
+    #[shared("librecalc_plot_window_navigate", Window)]
     pub fn navigate(&mut self, ui: &mut Ui) -> bool {
-    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
-    {
-        unsafe extern "Rust" {
-            #[link_name = "librecalc_plot_window_navigate"]
-            fn shared(window: &mut Window, ui: &mut Ui)  -> bool;
-        }
-        return unsafe { shared(self, ui) };
-    }
-    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
-    {
-
         let before = *self;
         let (cx, cy) = (
             0.5 * (self.x_min + self.x_max),
@@ -235,8 +142,6 @@ impl Window {
             self.zoom(1.5, cx, cy);
         }
         *self != before
-    
-    }
     }
 }
 
@@ -253,18 +158,8 @@ fn padded(low: f64, high: f64) -> (f64, f64) {
     (low - margin, high + margin)
 }
 
+#[shared("librecalc_plot_tick_step")]
 pub fn tick_step(min: f64, max: f64, count: f64) -> f64 {
-    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
-    {
-        unsafe extern "Rust" {
-            #[link_name = "librecalc_plot_tick_step"]
-            fn shared(min: f64, max: f64, count: f64)  -> f64;
-        }
-        return unsafe { shared(min, max, count) };
-    }
-    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
-    {
-
     let raw = (max - min) / count.max(1.0);
     if !(raw.is_finite() && raw > 0.0) {
         return 1.0;
@@ -281,8 +176,6 @@ pub fn tick_step(min: f64, max: f64, count: f64) -> f64 {
         10.0
     };
     nice * power
-
-    }
 }
 
 /// The multiples of `step` from `min` to `max`: none when there are too many, or when `step` is
@@ -299,18 +192,8 @@ pub fn ticks(min: f64, max: f64, step: f64) -> impl Iterator<Item = f64> {
     (0..count).map(move |index| first + index as f64 * step)
 }
 
+#[shared("librecalc_plot_tick_label")]
 pub fn tick_label(value: f64, step: f64) -> String {
-    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
-    {
-        unsafe extern "Rust" {
-            #[link_name = "librecalc_plot_tick_label"]
-            fn shared(value: f64, step: f64)  -> String;
-        }
-        return unsafe { shared(value, step) };
-    }
-    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
-    {
-
     let value = if libm::fabs(value) < step * 1e-6 {
         0.0
     } else {
@@ -322,8 +205,6 @@ pub fn tick_label(value: f64, step: f64) -> String {
         return text.replace("e", "E").replace(".0E", "E");
     }
     alloc::format!("{:.decimals$}", Float(value))
-
-    }
 }
 
 #[derive(Clone, Copy)]
@@ -356,37 +237,15 @@ pub struct Plot {
 }
 
 impl Plot {
+    #[shared("librecalc_plot_plot_new", Plot)]
     pub fn new(width: i16, height: i16, window: Window, theme: &Theme) -> Self {
-    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
-    {
-        unsafe extern "Rust" {
-            #[link_name = "librecalc_plot_plot_new"]
-            fn shared(width: i16, height: i16, window: Window, theme: &Theme)  -> Plot;
-        }
-        return unsafe { shared(width, height, window, theme) };
-    }
-    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
-    {
-
         let mut plot = Self::blank(width, height, window, theme);
         plot.axes();
         plot
-    
-    }
     }
 
+    #[shared("librecalc_plot_plot_blank", Plot)]
     pub fn blank(width: i16, height: i16, window: Window, theme: &Theme) -> Self {
-    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
-    {
-        unsafe extern "Rust" {
-            #[link_name = "librecalc_plot_plot_blank"]
-            fn shared(width: i16, height: i16, window: Window, theme: &Theme)  -> Plot;
-        }
-        return unsafe { shared(width, height, window, theme) };
-    }
-    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
-    {
-
         let colors = Colors::from(theme);
         let mut plot = Plot {
             width,
@@ -406,22 +265,10 @@ impl Plot {
             255,
         );
         plot
-    
-    }
     }
 
+    #[shared("librecalc_plot_plot_axes", Plot)]
     pub fn axes(&mut self) {
-    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
-    {
-        unsafe extern "Rust" {
-            #[link_name = "librecalc_plot_plot_axes"]
-            fn shared(plot: &mut Plot) ;
-        }
-        return unsafe { shared(self) };
-    }
-    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
-    {
-
         if !self.window.is_valid() {
             return;
         }
@@ -515,42 +362,18 @@ impl Plot {
                 self.text_at(&text, x, y, Font::Small, colors.label);
             }
         }
-    
-    }
     }
 
+    #[shared("librecalc_plot_plot_pixel", Plot)]
     pub fn pixel(&self, x: f64, y: f64) -> (f64, f64) {
-    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
-    {
-        unsafe extern "Rust" {
-            #[link_name = "librecalc_plot_plot_pixel"]
-            fn shared(plot: &Plot, x: f64, y: f64)  -> (f64, f64);
-        }
-        return unsafe { shared(self, x, y) };
-    }
-    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
-    {
-
         (
             self.window.column(x, self.width),
             self.window.row(y, self.height),
         )
-    
-    }
     }
 
+    #[shared("librecalc_plot_plot_rect", Plot)]
     pub fn rect(&mut self, rect: Rect, color: u16, alpha: u8) {
-    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
-    {
-        unsafe extern "Rust" {
-            #[link_name = "librecalc_plot_plot_rect"]
-            fn shared(plot: &mut Plot, rect: Rect, color: u16, alpha: u8) ;
-        }
-        return unsafe { shared(self, rect, color, alpha) };
-    }
-    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
-    {
-
         if rect.width <= 0 || rect.height <= 0 {
             return;
         }
@@ -560,22 +383,10 @@ impl Plot {
             color,
             shape: Shape::Fill { radius: 0, alpha },
         });
-    
-    }
     }
 
+    #[shared("librecalc_plot_plot_text_at", Plot)]
     pub fn text_at(&mut self, text: &str, x: i16, y: i16, font: Font, color: u16) {
-    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
-    {
-        unsafe extern "Rust" {
-            #[link_name = "librecalc_plot_plot_text_at"]
-            fn shared(plot: &mut Plot, text: &str, x: i16, y: i16, font: Font, color: u16) ;
-        }
-        return unsafe { shared(self, text, x, y, font, color) };
-    }
-    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
-    {
-
         let size = text_size(text, font);
         let rect = Rect {
             x,
@@ -589,60 +400,24 @@ impl Plot {
             color,
             shape: Shape::Text(text.into(), font),
         });
-    
-    }
     }
 
+    #[shared("librecalc_plot_plot_label", Plot)]
     pub fn label(&mut self, text: &str, x: f64, y: f64, color: u16) {
-    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
-    {
-        unsafe extern "Rust" {
-            #[link_name = "librecalc_plot_plot_label"]
-            fn shared(plot: &mut Plot, text: &str, x: f64, y: f64, color: u16) ;
-        }
-        return unsafe { shared(self, text, x, y, color) };
-    }
-    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
-    {
-
         let size = text_size(text, Font::Small);
         let (column, row) = self.pixel(x, y);
         let left = (column as i16 - size.width / 2).clamp(1, (self.width - size.width - 1).max(1));
         let top = (row as i16 - size.height - 3).clamp(1, (self.height - size.height - 1).max(1));
         self.text_at(text, left, top, Font::Small, color);
-    
-    }
     }
 
+    #[shared("librecalc_plot_plot_runs", Plot)]
     pub fn runs(&self) -> Vec<(i16, i16)> {
-    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
-    {
-        unsafe extern "Rust" {
-            #[link_name = "librecalc_plot_plot_runs"]
-            fn shared(plot: &Plot)  -> Vec<(i16, i16)>;
-        }
-        return unsafe { shared(self) };
-    }
-    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
-    {
-
         alloc::vec![(1, 0); self.width.max(0) as usize]
-    
-    }
     }
 
+    #[shared("librecalc_plot_plot_add_run", Plot)]
     pub fn add_run(&self, runs: &mut [(i16, i16)], column: i32, a: f64, b: f64) {
-    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
-    {
-        unsafe extern "Rust" {
-            #[link_name = "librecalc_plot_plot_add_run"]
-            fn shared(plot: &Plot, runs: &mut [(i16, i16)], column: i32, a: f64, b: f64) ;
-        }
-        return unsafe { shared(self, runs, column, a, b) };
-    }
-    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
-    {
-
         let Some(run) = usize::try_from(column)
             .ok()
             .and_then(|column| runs.get_mut(column))
@@ -663,22 +438,10 @@ impl Plot {
         } else {
             (run.0.min(top), run.1.max(bottom))
         };
-    
-    }
     }
 
+    #[shared("librecalc_plot_plot_push_runs", Plot)]
     pub fn push_runs(&mut self, color: u16, alpha: u8, runs: Vec<(i16, i16)>, thickness: u8) {
-    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
-    {
-        unsafe extern "Rust" {
-            #[link_name = "librecalc_plot_plot_push_runs"]
-            fn shared(plot: &mut Plot, color: u16, alpha: u8, runs: Vec<(i16, i16)>, thickness: u8) ;
-        }
-        return unsafe { shared(self, color, alpha, runs, thickness) };
-    }
-    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
-    {
-
         if runs.iter().all(|run| run.0 > run.1) {
             return;
         }
@@ -709,41 +472,17 @@ impl Plot {
                 alpha,
             },
         });
-    
-    }
     }
 
     /// The curve y = f(x), sampled once per pixel column, 2 pixels thick. It breaks where f is
     /// undefined and across jumps that leave the view (poles).
+    #[shared("librecalc_plot_plot_curve", Plot)]
     pub fn curve(&mut self, color: u16, f: &mut dyn FnMut(f64) -> f64) {
-    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
-    {
-        unsafe extern "Rust" {
-            #[link_name = "librecalc_plot_plot_curve"]
-            fn shared(plot: &mut Plot, color: u16, f: &mut dyn FnMut(f64) -> f64) ;
-        }
-        return unsafe { shared(self, color, f) };
-    }
-    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
-    {
-
         self.curve_between(color, f, self.window.x_min, self.window.x_max);
-    
-    }
     }
 
+    #[shared("librecalc_plot_plot_curve_between", Plot)]
     pub fn curve_between(&mut self, color: u16, f: &mut dyn FnMut(f64) -> f64, from: f64, to: f64) {
-    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
-    {
-        unsafe extern "Rust" {
-            #[link_name = "librecalc_plot_plot_curve_between"]
-            fn shared(plot: &mut Plot, color: u16, f: &mut dyn FnMut(f64) -> f64, from: f64, to: f64) ;
-        }
-        return unsafe { shared(self, color, f, from, to) };
-    }
-    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
-    {
-
         if !self.window.is_valid() {
             return;
         }
@@ -786,39 +525,15 @@ impl Plot {
             previous = current;
         }
         self.push_runs(color, 255, runs, 2);
-    
-    }
     }
 
+    #[shared("librecalc_plot_plot_segment", Plot)]
     pub fn segment(&mut self, color: u16, from: (f64, f64), to: (f64, f64)) {
-    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
-    {
-        unsafe extern "Rust" {
-            #[link_name = "librecalc_plot_plot_segment"]
-            fn shared(plot: &mut Plot, color: u16, from: (f64, f64), to: (f64, f64)) ;
-        }
-        return unsafe { shared(self, color, from, to) };
-    }
-    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
-    {
-
         self.polyline(color, &[from, to]);
-    
-    }
     }
 
+    #[shared("librecalc_plot_plot_polyline", Plot)]
     pub fn polyline(&mut self, color: u16, points: &[(f64, f64)]) {
-    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
-    {
-        unsafe extern "Rust" {
-            #[link_name = "librecalc_plot_plot_polyline"]
-            fn shared(plot: &mut Plot, color: u16, points: &[(f64, f64)]) ;
-        }
-        return unsafe { shared(self, color, points) };
-    }
-    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
-    {
-
         let mut runs = self.runs();
         let bound = 4.0 * f64::from(self.width.max(self.height));
         for pair in points.windows(2) {
@@ -866,22 +581,10 @@ impl Plot {
             }
         }
         self.push_runs(color, 255, runs, 2);
-    
-    }
     }
 
+    #[shared("librecalc_plot_plot_dot", Plot)]
     pub fn dot(&mut self, color: u16, x: f64, y: f64, radius: i16) {
-    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
-    {
-        unsafe extern "Rust" {
-            #[link_name = "librecalc_plot_plot_dot"]
-            fn shared(plot: &mut Plot, color: u16, x: f64, y: f64, radius: i16) ;
-        }
-        return unsafe { shared(self, color, x, y, radius) };
-    }
-    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
-    {
-
         let (column, row) = self.pixel(x, y);
         if !(column.is_finite() && row.is_finite()) {
             return;
@@ -910,22 +613,10 @@ impl Plot {
                 alpha: 255,
             },
         });
-    
-    }
     }
 
+    #[shared("librecalc_plot_plot_cross", Plot)]
     pub fn cross(&mut self, color: u16, x: f64, y: f64) {
-    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
-    {
-        unsafe extern "Rust" {
-            #[link_name = "librecalc_plot_plot_cross"]
-            fn shared(plot: &mut Plot, color: u16, x: f64, y: f64) ;
-        }
-        return unsafe { shared(self, color, x, y) };
-    }
-    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
-    {
-
         let (column, row) = self.pixel(x, y);
         if !(column.is_finite() && row.is_finite()) || column.abs() > 1e4 || row.abs() > 1e4 {
             return;
@@ -951,22 +642,10 @@ impl Plot {
             color,
             255,
         );
-    
-    }
     }
 
+    #[shared("librecalc_plot_plot_bar", Plot)]
     pub fn bar(&mut self, color: u16, alpha: u8, from: (f64, f64), to: (f64, f64)) {
-    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
-    {
-        unsafe extern "Rust" {
-            #[link_name = "librecalc_plot_plot_bar"]
-            fn shared(plot: &mut Plot, color: u16, alpha: u8, from: (f64, f64), to: (f64, f64)) ;
-        }
-        return unsafe { shared(self, color, alpha, from, to) };
-    }
-    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
-    {
-
         let (x0, y0) = from;
         let (x1, y1) = to;
         let (c0, r0) = self.pixel(x0, y0);
@@ -985,10 +664,9 @@ impl Plot {
             color,
             alpha,
         );
-    
-    }
     }
 
+    #[shared("librecalc_plot_plot_fill_under", Plot)]
     pub fn fill_under(
         &mut self,
         color: u16,
@@ -997,17 +675,6 @@ impl Plot {
         from: f64,
         to: f64,
     ) {
-    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
-    {
-        unsafe extern "Rust" {
-            #[link_name = "librecalc_plot_plot_fill_under"]
-            fn shared(plot: &mut Plot, color: u16, alpha: u8, f: &mut dyn FnMut(f64) -> f64, from: f64, to: f64) ;
-        }
-        return unsafe { shared(self, color, alpha, f, from, to) };
-    }
-    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
-    {
-
         let (w, h) = (self.width, self.height);
         let zero = self.window.row(0.0, h);
         let mut runs = self.runs();
@@ -1025,22 +692,10 @@ impl Plot {
             );
         }
         self.push_runs(color, alpha, runs, 1);
-    
-    }
     }
 
+    #[shared("librecalc_plot_plot_vertical", Plot)]
     pub fn vertical(&mut self, color: u16, x: f64) {
-    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
-    {
-        unsafe extern "Rust" {
-            #[link_name = "librecalc_plot_plot_vertical"]
-            fn shared(plot: &mut Plot, color: u16, x: f64) ;
-        }
-        return unsafe { shared(self, color, x) };
-    }
-    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
-    {
-
         let column = self.window.column(x, self.width);
         if column.is_finite() && column >= -1.0 && column <= f64::from(self.width) {
             self.rect(
@@ -1054,22 +709,10 @@ impl Plot {
                 255,
             );
         }
-    
-    }
     }
 
+    #[shared("librecalc_plot_plot_horizontal", Plot)]
     pub fn horizontal(&mut self, color: u16, y: f64) {
-    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
-    {
-        unsafe extern "Rust" {
-            #[link_name = "librecalc_plot_plot_horizontal"]
-            fn shared(plot: &mut Plot, color: u16, y: f64) ;
-        }
-        return unsafe { shared(self, color, y) };
-    }
-    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
-    {
-
         let row = self.window.row(y, self.height);
         if row.is_finite() && row >= -1.0 && row <= f64::from(self.height) {
             self.rect(
@@ -1083,22 +726,10 @@ impl Plot {
                 255,
             );
         }
-    
-    }
     }
 
+    #[shared("librecalc_plot_plot_cursor", Plot)]
     pub fn cursor(&mut self, color: u16, x: f64, y: f64) {
-    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
-    {
-        unsafe extern "Rust" {
-            #[link_name = "librecalc_plot_plot_cursor"]
-            fn shared(plot: &mut Plot, color: u16, x: f64, y: f64) ;
-        }
-        return unsafe { shared(self, color, x, y) };
-    }
-    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
-    {
-
         let (column, row) = self.pixel(x, y);
         if !(column.is_finite() && row.is_finite()) {
             return;
@@ -1170,178 +801,15 @@ impl Plot {
                 alpha: 255,
             },
         });
-    
-    }
     }
 
+    #[shared("librecalc_plot_plot_push", Plot)]
     pub fn push(&mut self, command: Command) {
-    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
-    {
-        unsafe extern "Rust" {
-            #[link_name = "librecalc_plot_plot_push"]
-            fn shared(plot: &mut Plot, command: Command) ;
-        }
-        return unsafe { shared(self, command) };
-    }
-    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
-    {
-
         self.commands.push(command);
-    
-    }
     }
 
+    #[shared("librecalc_plot_plot_finish", Plot)]
     pub fn finish(self) -> Vec<Command> {
-    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
-    {
-        unsafe extern "Rust" {
-            #[link_name = "librecalc_plot_plot_finish"]
-            fn shared(plot: Plot)  -> Vec<Command>;
-        }
-        return unsafe { shared(self) };
-    }
-    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
-    {
-
         self.commands
-    
-    }
-    }
-}
-
-#[cfg(all(target_os = "none", feature = "shared-library"))]
-mod shared_exports {
-    use super::*;
-    #[unsafe(export_name = "librecalc_plot_window_valid")]
-    pub extern "Rust" fn window_valid(window: &Window)  -> bool {
-        window.is_valid()
-    }
-    #[unsafe(export_name = "librecalc_plot_window_x_at")]
-    pub extern "Rust" fn window_x_at(window: &Window, column: f64, width: i16)  -> f64 {
-        window.x_at(column, width)
-    }
-    #[unsafe(export_name = "librecalc_plot_window_y_at")]
-    pub extern "Rust" fn window_y_at(window: &Window, row: f64, height: i16)  -> f64 {
-        window.y_at(row, height)
-    }
-    #[unsafe(export_name = "librecalc_plot_window_column")]
-    pub extern "Rust" fn window_column(window: &Window, x: f64, width: i16)  -> f64 {
-        window.column(x, width)
-    }
-    #[unsafe(export_name = "librecalc_plot_window_row")]
-    pub extern "Rust" fn window_row(window: &Window, y: f64, height: i16)  -> f64 {
-        window.row(y, height)
-    }
-    #[unsafe(export_name = "librecalc_plot_window_zoom")]
-    pub extern "Rust" fn window_zoom(window: &mut Window, factor: f64, x: f64, y: f64)  {
-        window.zoom(factor, x, y)
-    }
-    #[unsafe(export_name = "librecalc_plot_window_pan")]
-    pub extern "Rust" fn window_pan(window: &mut Window, dx: f64, dy: f64)  {
-        window.pan(dx, dy)
-    }
-    #[unsafe(export_name = "librecalc_plot_window_navigate")]
-    pub extern "Rust" fn window_navigate(window: &mut Window, ui: &mut Ui)  -> bool {
-        window.navigate(ui)
-    }
-    #[unsafe(export_name = "librecalc_plot_tick_step")]
-    pub extern "Rust" fn tick_step(min: f64, max: f64, count: f64)  -> f64 {
-        tick_step(min, max, count)
-    }
-    #[unsafe(export_name = "librecalc_plot_tick_label")]
-    pub extern "Rust" fn tick_label(value: f64, step: f64)  -> String {
-        tick_label(value, step)
-    }
-    #[unsafe(export_name = "librecalc_plot_plot_new")]
-    pub extern "Rust" fn plot_new(width: i16, height: i16, window: Window, theme: &Theme)  -> Plot {
-        Plot::new(width, height, window, theme)
-    }
-    #[unsafe(export_name = "librecalc_plot_plot_blank")]
-    pub extern "Rust" fn plot_blank(width: i16, height: i16, window: Window, theme: &Theme)  -> Plot {
-        Plot::blank(width, height, window, theme)
-    }
-    #[unsafe(export_name = "librecalc_plot_plot_axes")]
-    pub extern "Rust" fn plot_axes(plot: &mut Plot)  {
-        plot.axes()
-    }
-    #[unsafe(export_name = "librecalc_plot_plot_pixel")]
-    pub extern "Rust" fn plot_pixel(plot: &Plot, x: f64, y: f64)  -> (f64, f64) {
-        plot.pixel(x, y)
-    }
-    #[unsafe(export_name = "librecalc_plot_plot_rect")]
-    pub extern "Rust" fn plot_rect(plot: &mut Plot, rect: Rect, color: u16, alpha: u8)  {
-        plot.rect(rect, color, alpha)
-    }
-    #[unsafe(export_name = "librecalc_plot_plot_text_at")]
-    pub extern "Rust" fn plot_text_at(plot: &mut Plot, text: &str, x: i16, y: i16, font: Font, color: u16)  {
-        plot.text_at(text, x, y, font, color)
-    }
-    #[unsafe(export_name = "librecalc_plot_plot_label")]
-    pub extern "Rust" fn plot_label(plot: &mut Plot, text: &str, x: f64, y: f64, color: u16)  {
-        plot.label(text, x, y, color)
-    }
-    #[unsafe(export_name = "librecalc_plot_plot_runs")]
-    pub extern "Rust" fn plot_runs(plot: &Plot)  -> Vec<(i16, i16)> {
-        plot.runs()
-    }
-    #[unsafe(export_name = "librecalc_plot_plot_add_run")]
-    pub extern "Rust" fn plot_add_run(plot: &Plot, runs: &mut [(i16, i16)], column: i32, a: f64, b: f64)  {
-        plot.add_run(runs, column, a, b)
-    }
-    #[unsafe(export_name = "librecalc_plot_plot_push_runs")]
-    pub extern "Rust" fn plot_push_runs(plot: &mut Plot, color: u16, alpha: u8, runs: Vec<(i16, i16)>, thickness: u8)  {
-        plot.push_runs(color, alpha, runs, thickness)
-    }
-    #[unsafe(export_name = "librecalc_plot_plot_curve")]
-    pub extern "Rust" fn plot_curve(plot: &mut Plot, color: u16, f: &mut dyn FnMut(f64) -> f64)  {
-        plot.curve(color, f)
-    }
-    #[unsafe(export_name = "librecalc_plot_plot_curve_between")]
-    pub extern "Rust" fn plot_curve_between(plot: &mut Plot, color: u16, f: &mut dyn FnMut(f64) -> f64, from: f64, to: f64)  {
-        plot.curve_between(color, f, from, to)
-    }
-    #[unsafe(export_name = "librecalc_plot_plot_segment")]
-    pub extern "Rust" fn plot_segment(plot: &mut Plot, color: u16, from: (f64, f64), to: (f64, f64))  {
-        plot.segment(color, from, to)
-    }
-    #[unsafe(export_name = "librecalc_plot_plot_polyline")]
-    pub extern "Rust" fn plot_polyline(plot: &mut Plot, color: u16, points: &[(f64, f64)])  {
-        plot.polyline(color, points)
-    }
-    #[unsafe(export_name = "librecalc_plot_plot_dot")]
-    pub extern "Rust" fn plot_dot(plot: &mut Plot, color: u16, x: f64, y: f64, radius: i16)  {
-        plot.dot(color, x, y, radius)
-    }
-    #[unsafe(export_name = "librecalc_plot_plot_cross")]
-    pub extern "Rust" fn plot_cross(plot: &mut Plot, color: u16, x: f64, y: f64)  {
-        plot.cross(color, x, y)
-    }
-    #[unsafe(export_name = "librecalc_plot_plot_bar")]
-    pub extern "Rust" fn plot_bar(plot: &mut Plot, color: u16, alpha: u8, from: (f64, f64), to: (f64, f64))  {
-        plot.bar(color, alpha, from, to)
-    }
-    #[unsafe(export_name = "librecalc_plot_plot_fill_under")]
-    pub extern "Rust" fn plot_fill_under(plot: &mut Plot, color: u16, alpha: u8, f: &mut dyn FnMut(f64) -> f64, from: f64, to: f64)  {
-        plot.fill_under(color, alpha, f, from, to)
-    }
-    #[unsafe(export_name = "librecalc_plot_plot_vertical")]
-    pub extern "Rust" fn plot_vertical(plot: &mut Plot, color: u16, x: f64)  {
-        plot.vertical(color, x)
-    }
-    #[unsafe(export_name = "librecalc_plot_plot_horizontal")]
-    pub extern "Rust" fn plot_horizontal(plot: &mut Plot, color: u16, y: f64)  {
-        plot.horizontal(color, y)
-    }
-    #[unsafe(export_name = "librecalc_plot_plot_cursor")]
-    pub extern "Rust" fn plot_cursor(plot: &mut Plot, color: u16, x: f64, y: f64)  {
-        plot.cursor(color, x, y)
-    }
-    #[unsafe(export_name = "librecalc_plot_plot_push")]
-    pub extern "Rust" fn plot_push(plot: &mut Plot, command: Command)  {
-        plot.push(command)
-    }
-    #[unsafe(export_name = "librecalc_plot_plot_finish")]
-    pub extern "Rust" fn plot_finish(plot: Plot)  -> Vec<Command> {
-        plot.finish()
     }
 }

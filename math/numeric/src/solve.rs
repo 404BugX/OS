@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 use alloc::{vec, vec::Vec};
+use librecalc_shared::shared;
 
+#[shared("librecalc_solve_roots")]
 pub fn roots(
     f: &mut dyn FnMut(f64) -> f64,
     a: f64,
@@ -9,17 +11,6 @@ pub fn roots(
     samples: usize,
     limit: usize,
 ) -> Vec<f64> {
-    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
-    {
-        unsafe extern "Rust" {
-            #[link_name = "librecalc_solve_roots"]
-            fn shared(f: &mut dyn FnMut(f64) -> f64, a: f64, b: f64, samples: usize, limit: usize)  -> Vec<f64>;
-        }
-        return unsafe { shared(f, a, b, samples, limit) };
-    }
-    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
-    {
-
     let samples = samples.max(2);
     let step = (b - a) / samples as f64;
     let mut found = Vec::new();
@@ -68,22 +59,10 @@ pub fn roots(
     found.sort_by(f64::total_cmp);
     found.dedup_by(|a, b| libm::fabs(*a - *b) <= libm::fabs(step) * 1e-3);
     found
-
-    }
 }
 
+#[shared("librecalc_solve_bisect")]
 pub fn bisect(f: &mut dyn FnMut(f64) -> f64, mut a: f64, mut b: f64, mut fa: f64) -> f64 {
-    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
-    {
-        unsafe extern "Rust" {
-            #[link_name = "librecalc_solve_bisect"]
-            fn shared(f: &mut dyn FnMut(f64) -> f64, a: f64, b: f64, fa: f64)  -> f64;
-        }
-        return unsafe { shared(f, a, b, fa) };
-    }
-    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
-    {
-
     for _ in 0..200 {
         // Splitting at 0 first finds a root there exactly, not at 1E-61.
         let m = if a.min(b) < 0.0 && 0.0 < a.max(b) {
@@ -105,10 +84,9 @@ pub fn bisect(f: &mut dyn FnMut(f64) -> f64, mut a: f64, mut b: f64, mut fa: f64
         }
     }
     0.5 * (a + b)
-
-    }
 }
 
+#[shared("librecalc_solve_extrema")]
 pub fn extrema(
     f: &mut dyn FnMut(f64) -> f64,
     a: f64,
@@ -117,17 +95,6 @@ pub fn extrema(
     maximum: bool,
     limit: usize,
 ) -> Vec<(f64, f64)> {
-    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
-    {
-        unsafe extern "Rust" {
-            #[link_name = "librecalc_solve_extrema"]
-            fn shared(f: &mut dyn FnMut(f64) -> f64, a: f64, b: f64, samples: usize, maximum: bool, limit: usize)  -> Vec<(f64, f64)>;
-        }
-        return unsafe { shared(f, a, b, samples, maximum, limit) };
-    }
-    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
-    {
-
     let sign = if maximum { -1.0 } else { 1.0 };
     let mut g = |x: f64| sign * f(x);
     let samples = samples.max(3);
@@ -149,22 +116,10 @@ pub fn extrema(
         }
     }
     found
-
-    }
 }
 
+#[shared("librecalc_solve_golden")]
 pub fn golden(f: &mut dyn FnMut(f64) -> f64, mut a: f64, mut b: f64) -> f64 {
-    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
-    {
-        unsafe extern "Rust" {
-            #[link_name = "librecalc_solve_golden"]
-            fn shared(f: &mut dyn FnMut(f64) -> f64, a: f64, b: f64)  -> f64;
-        }
-        return unsafe { shared(f, a, b) };
-    }
-    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
-    {
-
     const R: f64 = 0.618_033_988_749_894_8;
     // A flat minimum (1 + x² is 1 within 1E-8 of 0) ends anywhere; prefer 0 when it is as low.
     let zero = a <= 0.0 && 0.0 <= b;
@@ -186,24 +141,12 @@ pub fn golden(f: &mut dyn FnMut(f64) -> f64, mut a: f64, mut b: f64) -> f64 {
     }
     let x = 0.5 * (a + b);
     if zero && f(0.0) <= f(x) { 0.0 } else { x }
-
-    }
 }
 
 const MAX_DEPTH: u32 = 40;
 
+#[shared("librecalc_solve_integral")]
 pub fn integral(f: &mut dyn FnMut(f64) -> f64, a: f64, b: f64) -> f64 {
-    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
-    {
-        unsafe extern "Rust" {
-            #[link_name = "librecalc_solve_integral"]
-            fn shared(f: &mut dyn FnMut(f64) -> f64, a: f64, b: f64)  -> f64;
-        }
-        return unsafe { shared(f, a, b) };
-    }
-    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
-    {
-
     if a == b {
         return 0.0;
     }
@@ -234,8 +177,6 @@ pub fn integral(f: &mut dyn FnMut(f64) -> f64, a: f64, b: f64) -> f64 {
         &mut budget,
     );
     if budget == 0 { f64::NAN } else { result }
-
-    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -291,38 +232,16 @@ fn simpson(
     )
 }
 
+#[shared("librecalc_solve_derivative")]
 pub fn derivative(f: &mut dyn FnMut(f64) -> f64, x: f64) -> f64 {
-    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
-    {
-        unsafe extern "Rust" {
-            #[link_name = "librecalc_solve_derivative"]
-            fn shared(f: &mut dyn FnMut(f64) -> f64, x: f64)  -> f64;
-        }
-        return unsafe { shared(f, x) };
-    }
-    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
-    {
-
     let h = 1e-5 * (1.0 + libm::fabs(x));
     (f(x + h) - f(x - h)) / (2.0 * h)
-
-    }
 }
 
 /// Solves `matrix` · x = `rhs` (`matrix` is n rows of n numbers) by Gaussian elimination with
 /// partial pivoting. None if it is singular.
+#[shared("librecalc_solve_linear_system")]
 pub fn linear_system(matrix: &[Vec<f64>], rhs: &[f64]) -> Option<Vec<f64>> {
-    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
-    {
-        unsafe extern "Rust" {
-            #[link_name = "librecalc_solve_linear_system"]
-            fn shared(matrix: &[Vec<f64>], rhs: &[f64])  -> Option<Vec<f64>>;
-        }
-        return unsafe { shared(matrix, rhs) };
-    }
-    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
-    {
-
     let n = rhs.len();
     if matrix.len() != n || matrix.iter().any(|row| row.len() != n) {
         return None;
@@ -357,24 +276,12 @@ pub fn linear_system(matrix: &[Vec<f64>], rhs: &[f64]) -> Option<Vec<f64>> {
         x[row] = (a[row][n] - sum) / a[row][row];
     }
     Some(x)
-
-    }
 }
 
 /// The real roots of the polynomial with these `coefficients` (constant first), sorted. Exact
 /// formulas up to degree 2, then the roots between the roots of the derivative.
+#[shared("librecalc_solve_polynomial_roots")]
 pub fn polynomial_roots(coefficients: &[f64]) -> Vec<f64> {
-    #[cfg(all(target_os = "none", not(feature = "shared-library")))]
-    {
-        unsafe extern "Rust" {
-            #[link_name = "librecalc_solve_polynomial_roots"]
-            fn shared(coefficients: &[f64])  -> Vec<f64>;
-        }
-        return unsafe { shared(coefficients) };
-    }
-    #[cfg(any(not(target_os = "none"), feature = "shared-library"))]
-    {
-
     let mut c: Vec<f64> = coefficients.to_vec();
     while c.last() == Some(&0.0) {
         c.pop();
@@ -434,8 +341,6 @@ pub fn polynomial_roots(coefficients: &[f64]) -> Vec<f64> {
             roots.dedup_by(|a, b| libm::fabs(*a - *b) <= 1e-9 * (1.0 + libm::fabs(*a)));
             roots
         }
-    }
-
     }
 }
 
@@ -502,42 +407,5 @@ mod tests {
         assert!(polynomial_roots(&[1.0, 0.0, 1.0]).is_empty());
         let r = polynomial_roots(&[0.0, 0.0, 0.0, 0.0, 1.0]);
         assert!(r.len() == 1 && r[0].abs() < 1e-6);
-    }
-}
-
-#[cfg(all(target_os = "none", feature = "shared-library"))]
-mod exports {
-    use super::*;
-    #[unsafe(export_name = "librecalc_solve_roots")]
-    pub extern "Rust" fn export_roots(f: &mut dyn FnMut(f64) -> f64, a: f64, b: f64, samples: usize, limit: usize)  -> Vec<f64> {
-        roots(f, a, b, samples, limit)
-    }
-    #[unsafe(export_name = "librecalc_solve_bisect")]
-    pub extern "Rust" fn export_bisect(f: &mut dyn FnMut(f64) -> f64, a: f64, b: f64, fa: f64)  -> f64 {
-        bisect(f, a, b, fa)
-    }
-    #[unsafe(export_name = "librecalc_solve_extrema")]
-    pub extern "Rust" fn export_extrema(f: &mut dyn FnMut(f64) -> f64, a: f64, b: f64, samples: usize, maximum: bool, limit: usize)  -> Vec<(f64, f64)> {
-        extrema(f, a, b, samples, maximum, limit)
-    }
-    #[unsafe(export_name = "librecalc_solve_golden")]
-    pub extern "Rust" fn export_golden(f: &mut dyn FnMut(f64) -> f64, a: f64, b: f64)  -> f64 {
-        golden(f, a, b)
-    }
-    #[unsafe(export_name = "librecalc_solve_integral")]
-    pub extern "Rust" fn export_integral(f: &mut dyn FnMut(f64) -> f64, a: f64, b: f64)  -> f64 {
-        integral(f, a, b)
-    }
-    #[unsafe(export_name = "librecalc_solve_derivative")]
-    pub extern "Rust" fn export_derivative(f: &mut dyn FnMut(f64) -> f64, x: f64)  -> f64 {
-        derivative(f, x)
-    }
-    #[unsafe(export_name = "librecalc_solve_linear_system")]
-    pub extern "Rust" fn export_linear_system(matrix: &[Vec<f64>], rhs: &[f64])  -> Option<Vec<f64>> {
-        linear_system(matrix, rhs)
-    }
-    #[unsafe(export_name = "librecalc_solve_polynomial_roots")]
-    pub extern "Rust" fn export_polynomial_roots(coefficients: &[f64])  -> Vec<f64> {
-        polynomial_roots(coefficients)
     }
 }

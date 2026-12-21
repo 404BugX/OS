@@ -12,9 +12,9 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 use graphite_ui::{Align, Font, Icon, Response, Ui, color::*};
-use n0120_hardware::keyboard::Key;
 use install::{APP_HEADER, Channel, Request};
 use librecalc_abi::{AppHeader, ExternalAppHeader};
+use n0120_hardware::keyboard::Key;
 
 librecalc_abi::app!(
     "apps.home",
