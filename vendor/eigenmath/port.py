@@ -38,7 +38,7 @@ replace("extern char strbuf[];", "extern char *strbuf;")
 replace("\nchar strbuf[STRBUFLEN];", "\nchar *strbuf;")
 
 # Read-only tables go to flash instead of RAM.
-replace(r"^int primetab\[NPRIME\]", "const int primetab[NPRIME]", regex=True)
+replace(r"^int primetab\[NPRIME\]", "const unsigned short primetab[NPRIME]", regex=True)
 replace(r"^int symbol_unicode_tab\[", "const int symbol_unicode_tab[", regex=True)
 replace(r"^char \*symbol_name_tab\[", "char *const symbol_name_tab[", regex=True)
 replace(r"^char \*(integral_tab\w*)\[\]", r"char *const \1[]", count=5, regex=True)
