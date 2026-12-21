@@ -849,6 +849,8 @@ fn lay(
     let here = cursor.and_then(|(path, pos)| path.is_empty().then_some(pos));
     let mut beside = line / 2;
     let mut text_offset = base_offset;
+    let mut runs: Vec<(i16, i16)> = Vec::new();
+    let mut run: Option<(i16, i16)> = None;
     for (index, item) in row.iter().enumerate() {
         let item_start = text_offset;
         let item_end = item_start + item_len(row, index);
@@ -899,23 +901,6 @@ fn lay(
                 }
                 if shown == ',' {
                     part.width += 3;
-                }
-                if overlaps(selection, item_start, item_end) && part.width > 0 {
-                    let rect = Rect {
-                        x: 0,
-                        y: -line / 2,
-                        width: part.width,
-                        height: line,
-                    };
-                    part.shapes.insert(
-                        0,
-                        Command {
-                            rect,
-                            clip: rect,
-                            color: style.accent,
-                            shape: Shape::Fill { radius: 2, alpha: 64 },
-                        },
-                    );
                 }
             }
             Item::Node(kind, boxes) => {
@@ -1047,8 +1032,41 @@ fn lay(
         let x = laid.width;
         laid.width += part.width;
         laid.stops.push(laid.width);
+        let selected_char = matches!(item, Item::Char(_))
+            && overlaps(selection, item_start, item_end)
+            && part.width > 0;
+        if selected_char {
+            match &mut run {
+                Some((_, end)) => *end = x + part.width,
+                None => run = Some((x, x + part.width)),
+            }
+        } else {
+            if let Some((start, end)) = run.take() {
+                runs.push((start, end));
+            }
+        }
         laid.put(part, x, y);
     }
+    if let Some(range) = run {
+        runs.push(range);
+    }
+    laid.shapes.splice(
+        0..0,
+        runs.into_iter().map(|(start, end)| {
+            let rect = Rect {
+                x: start,
+                y: -line / 2,
+                width: end - start,
+                height: line,
+            };
+            Command {
+                rect,
+                clip: rect,
+                color: style.accent,
+                shape: Shape::Fill { radius: 2, alpha: 64 },
+            }
+        }),
+    );
     if here == Some(row.len()) {
         laid.caret = Some(laid.width);
     }
