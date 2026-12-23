@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 use core::cell::Cell;
 use cortex_m::interrupt::Mutex;
-use librecalc_abi::Error;
+use librecalc_abi::{Error, STORE_KEYS as MAX_KEYS};
 use n0120_hardware::{STORAGE_SIZE, STORAGE_START};
 
 use crate::flash::{self, BLOCK, program};
@@ -12,7 +12,6 @@ const HEADER: u32 = 8;
 const RECORD: u32 = 8;
 const MAX_KEY: usize = 64;
 pub const MAX_VALUE: usize = 32 * 1024;
-const MAX_KEYS: usize = 256;
 
 #[derive(Clone, Copy)]
 struct Store {

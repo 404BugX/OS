@@ -12,7 +12,7 @@ macro_rules! syscall_definitions {
                 copy(env!("CARGO_PKG_VERSION"), buffer)
             }
             0x01 => fn abi_version(buffer: &mut [u8]) -> &str {
-                copy("2.2.0", buffer)
+                copy("2.3.0", buffer)
             }
             0x02 => fn reset() -> () {
                 n0120_hardware::reset()
@@ -78,10 +78,15 @@ macro_rules! syscall_definitions {
                 }
                 Ok(crate::external_apps::erase_next())
             }
-            /// A region's largest free run in the high half, its whole length in the low half.
+            /// A region's free bytes in the high half, its whole length in the low half. The free
+            /// bytes may be in several runs: `external_app_space` is the largest app that fits.
             0x1F => fn external_app_usage(region: u32) -> u64 {
                 let (free, total) = crate::external_apps::usage(region)?;
                 Ok(u64::from(free) << 32 | u64::from(total))
+            }
+            /// 1 when a running or paused process runs the app at `address`, otherwise 0.
+            0x24 => fn app_in_use(address: u32) -> u32 {
+                Ok(crate::process::uses(address).into())
             }
             0x13 => fn pid() -> u32 {
                 Ok(owner)
@@ -170,7 +175,7 @@ macro_rules! syscall_definitions {
                 crate::storage::get(key)
             }
             /// Keys are 1 to 64 bytes and values up to 32 KiB; every app sees every key.
-            /// `ENOSPC` when the store is full.
+            /// `ENOSPC` when the store is full or already holds `STORE_KEYS` keys.
             0x81 => fn store_set(key: &[u8], value: &[u8]) -> () {
                 crate::storage::set(key, value)?;
                 if key == librecalc_abi::setting::BRIGHTNESS {
