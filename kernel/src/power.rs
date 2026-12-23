@@ -106,7 +106,6 @@ fn animation_color(kind: u8, elapsed: u64) -> u16 {
 }
 
 fn start_animation(kind: u8, now: u64) {
-    crate::led::begin_animation();
     crate::led::animate(animation_color(kind, 0));
     cortex_m::interrupt::free(|cs| {
         ANIMATION.borrow(cs).set(Some(Animation {
@@ -128,69 +127,65 @@ pub fn charging_led_enabled() -> bool {
     }
 }
 
+/// Advances the data light and the plug animation. `None` while either owns the LED, otherwise
+/// whether one just ended and the battery state has to be shown again.
+fn update_led(now: u64, plugged: bool, led_on: bool) -> Option<bool> {
+    let previous = LAST_PLUGGED.swap(u8::from(plugged), Ordering::Relaxed);
+    let had_data = cortex_m::interrupt::free(|cs| DATA_ACTIVITY.borrow(cs).get().is_some());
+    if data_led_active_at(now) {
+        crate::led::data();
+        return None;
+    }
+    if led_on && previous != 2 && previous != u8::from(plugged) {
+        start_animation(if plugged { 1 } else { 2 }, now);
+        return None;
+    }
+    let Some(animation) = cortex_m::interrupt::free(|cs| ANIMATION.borrow(cs).get()) else {
+        return Some(had_data);
+    };
+    let duration = if animation.kind == 1 {
+        ANIMATION_PLUG
+    } else {
+        ANIMATION_UNPLUG
+    };
+    let elapsed = now.saturating_sub(animation.start);
+    if !led_on || elapsed >= duration {
+        stop_animation();
+        return Some(true);
+    }
+    if now >= animation.next {
+        crate::led::animate(animation_color(animation.kind, elapsed));
+        cortex_m::interrupt::free(|cs| {
+            ANIMATION.borrow(cs).set(Some(Animation {
+                next: now + ANIMATION_FRAME,
+                ..animation
+            }));
+        });
+    }
+    None
+}
+
+/// Standby freezes the LED in its current state, so it has to be off by then.
+pub fn suspend_led() {
+    stop_animation();
+    cortex_m::interrupt::free(|cs| DATA_ACTIVITY.borrow(cs).set(None));
+    crate::led::suspend();
+}
+
 pub fn check_battery() {
     let now = micros();
     let plugged = n0120_hardware::usb_powered();
-    let previous = LAST_PLUGGED.swap(u8::from(plugged), Ordering::Relaxed);
-    let data_state = cortex_m::interrupt::free(|cs| {
-        let cell = DATA_ACTIVITY.borrow(cs);
-        match cell.get() {
-            Some(last) if now < last.saturating_add(DATA_LED_HOLD) => 1,
-            Some(_) => {
-                cell.set(None);
-                2
-            }
-            None => 0,
-        }
-    });
-    let data_active = data_state == 1;
-    if data_active {
-        crate::led::data();
-        return;
-    }
     let charging = n0120_hardware::battery_is_charging();
     let led_on = charging_led_enabled();
-    if led_on && previous != 2 && previous != u8::from(plugged) {
-        start_animation(if plugged { 1 } else { 2 }, now);
-        return;
-    }
-
-    let mut finished = data_state == 2;
-    let animation = cortex_m::interrupt::free(|cs| ANIMATION.borrow(cs).get());
-    if let Some(animation) = animation {
-        if !led_on {
-            stop_animation();
-            crate::led::battery(false, false);
-            finished = true;
-        } else {
-            let duration = if animation.kind == 1 {
-                ANIMATION_PLUG
-            } else {
-                ANIMATION_UNPLUG
-            };
-            let elapsed = now.saturating_sub(animation.start);
-            if elapsed < duration {
-                if now >= animation.next {
-                    crate::led::animate(animation_color(animation.kind, elapsed));
-                    cortex_m::interrupt::free(|cs| {
-                        let mut next = animation;
-                        next.next = now + ANIMATION_FRAME;
-                        ANIMATION.borrow(cs).set(Some(next));
-                    });
-                }
-                return;
-            }
-            stop_animation();
-            finished = true;
-        }
-    }
-
     let (next, low) = cortex_m::interrupt::free(|cs| CHECK.borrow(cs).get());
-    if !finished && now < next {
+    let due = now >= next;
+    if update_led(now, plugged, led_on).is_some_and(|ended| ended || due) {
+        let full = n0120_hardware::battery_is_full();
+        crate::led::battery(led_on && charging, led_on && full);
+    }
+    if !due {
         return;
     }
-    let full = n0120_hardware::battery_is_full();
-    crate::led::battery(led_on && charging, led_on && full);
     let empty = !charging
         && !plugged
         && n0120_hardware::battery_voltage().is_ok_and(|volts| volts < CRITICAL_VOLTS);

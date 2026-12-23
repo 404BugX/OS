@@ -115,6 +115,13 @@ fn wait_onoff_released() {
     while micros() < end {}
 }
 
+fn standby(level: u8) -> Backlight {
+    crate::power::suspend_led();
+    let backlight = n0120_hardware::standby(level);
+    crate::led::resume();
+    backlight
+}
+
 /// Screen off while the charger LED stays alive: the CPU keeps running so the LED can blink,
 /// turn solid when full, and go off when unplugged. Deep standby stops the timer and freezes it.
 fn charging_sleep(level: u8) -> Backlight {
@@ -129,7 +136,7 @@ fn charging_sleep(level: u8) -> Backlight {
                 && (n0120_hardware::battery_is_charging() || n0120_hardware::battery_is_full()));
         if !keep_awake {
             // Unplugged (or indicator turned off): normal deep standby, LED already off.
-            return n0120_hardware::standby(level);
+            return standby(level);
         }
         if Key::OnOff.is_pressed(n0120_hardware::read_keyboard()) {
             wait_onoff_released();
@@ -151,7 +158,7 @@ fn sleep() {
     let backlight = if crate::power::charging_led_enabled() && (charging || full) {
         charging_sleep(level)
     } else {
-        n0120_hardware::standby(level)
+        standby(level)
     };
     cortex_m::interrupt::free(|cs| {
         SCREEN.borrow(cs).replace(Some(Screen {
