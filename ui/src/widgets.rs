@@ -238,11 +238,6 @@ impl Ui {
     pub fn toggle(&mut self, label: &str, on: bool) -> Change<bool> {
         let Theme { track, accent, .. } = self.theme;
         let left = self.animate(if on { 100 } else { 0 }, 150);
-        let wave = if left > 0 && left < 100 {
-            left * (100 - left) / 2500
-        } else {
-            0
-        };
         let color = if left >= 50 { accent } else { track };
         let response = self.item(|ui| {
             ui.text(label);
@@ -256,7 +251,7 @@ impl Ui {
                 .show(|ui| {
                     ui.column().grow(left);
                     ui.column()
-                        .width(16 + wave * 2)
+                        .width(16)
                         .height(16)
                         .radius(8)
                         .background(crate::color::WHITE);
@@ -268,7 +263,6 @@ impl Ui {
 
     pub fn slider(&mut self, label: &str, value: i16, max: i16) -> Change<i16> {
         let Theme { track, accent, .. } = self.theme;
-        let pulse = self.slider_pulse_pad();
         let response = self.item(|ui| {
             ui.text(label);
             ui.spacer();
@@ -279,11 +273,10 @@ impl Ui {
                     .radius(2)
                     .background(accent)
                     .grow(shown);
-                let knob = 12 + pulse;
                 ui.column()
-                    .width(knob)
-                    .height(knob)
-                    .radius((knob / 2) as u16)
+                    .width(12)
+                    .height(12)
+                    .radius(6)
                     .background(accent);
                 ui.column()
                     .height(4)
@@ -294,9 +287,6 @@ impl Ui {
         });
         let step = i16::from(response.focused && self.take(Key::Right))
             - i16::from(response.focused && self.take(Key::Left));
-        if step != 0 {
-            self.slider_stepped();
-        }
         let next = (value + step).clamp(0, max);
         Change((next != value).then_some(next))
     }

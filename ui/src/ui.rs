@@ -127,8 +127,6 @@ const ROWS: i16 = 6;
 const PRESS_IN_US: u64 = 70_000;
 const PRESS_OUT_US: u64 = 160_000;
 const PRESS_PAD: i16 = 3;
-/// A slider step pulses its knob briefly.
-const SLIDER_PULSE_US: u64 = 140_000;
 
 #[derive(Clone, Copy)]
 struct Press {
@@ -227,8 +225,6 @@ pub struct Ui {
     pending_focus: Option<(Rect, u16, i32, bool)>,
     /// Expansion of the selector while OK/EXE is held on a control that stays on screen.
     press: Option<Press>,
-    /// When a slider arrow last stepped, for the small knob pulse.
-    slider_pulse: u64,
     /// Key of the selector target seen on the previous frame.
     last_focus_key: Option<i32>,
     failed: Option<(u32, Error)>,
@@ -951,30 +947,6 @@ impl Ui {
         self.math_input = None;
         self.scrolls.clear();
         self.motions.clear();
-    }
-
-    /// How much the focused slider's knob is currently pulsed (0..2 px).
-    pub(crate) fn slider_pulse_pad(&mut self) -> i16 {
-        if self.focusables != self.focus || self.slider_pulse == 0 {
-            return 0;
-        }
-        let elapsed = self.now.saturating_sub(self.slider_pulse);
-        if elapsed >= SLIDER_PULSE_US {
-            return 0;
-        }
-        self.animating = true;
-        let t = (elapsed * 1000 / SLIDER_PULSE_US) as i16;
-        let bump = if t < 300 {
-            t * 1000 / 300
-        } else {
-            (1000 - t) * 1000 / 700
-        };
-        (bump * 2 / 1000) as i16
-    }
-
-    pub(crate) fn slider_stepped(&mut self) {
-        self.slider_pulse = self.now;
-        self.animating = true;
     }
 
     /// Slides forward to a screen, or back to the previous one.
